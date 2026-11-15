@@ -1,5 +1,24 @@
 # Changelog — sf-tools
 
+## [0.13.0] — 2026-11-15
+### Added
+- `make/sf.mk` : cibles génériques incluses par le `Makefile` du projet (`include $(SF_TOOLS)/make/sf.mk`) ;
+  monter le sous-module suffit pour profiter des nouvelles cibles. `templates/Makefile.ip` devient un
+  Makefile mince ; les projets créés avant gardent leur copie complète, qui fonctionne toujours
+- Jeux de paramètres du top (phase 4 RÉGRESSION) : `PARAM_SETS=sim/param_sets.conf` dans `sf-project.env`,
+  une ligne par jeu (`nom PARAM=entier …`) ; lecteur unique `sim/sf_params.py`, utilisé par le lint et par
+  le banc cocotb (`sf_cocotb.load_param_sets(PROJ)`) ; erreurs de format avec fichier et ligne
+- `bin/lint_all.sh` / `make lint-all` : lint de chaque jeu (journaux `build/lint/<jeu>/`, norme une fois),
+  une ligne de résultat par jeu, échec si l'un échoue ; sans `PARAM_SETS`, un seul passage
+- `lint.sh -P PARAM=val` (exige `-t`) : Verilator `-G`, Yosys + slang `-G` (`chparam` sans slang), Icarus `-P`
+- Tests : lecteur des jeux (9 cas), `lint-all` sur un top paramétré (3 jeux corrects, paramètres vérifiés
+  jusqu'à Yosys ; un jeu défectueux qui doit échouer)
+### Changed
+- `lint.sh` : `USERERROR` / `USERFATAL` de Verilator (un `$error` / `$fatal` d'élaboration du RTL) bloquants
+- CI des projets (`templates/ci.yml`) : `make lint-all` au lieu de `make lint`
+### Known limitations
+- Icarus 12 (apt) n'applique pas les `$error` d'élaboration ; Verilator et Yosys les refusent
+
 ## [0.12.0] — 2026-11-04
 ### Added
 - `sim/sf_cocotb.py` : `axil_bus(dut, prefix)` construit l'`AxiLiteBus` de cocotbext-axi pour des ports
