@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Lint RTL en quatre passes : Verilator -Wall, Icarus (-g2012), Yosys (synthèse générique + détection de latch),
 # norme SF-HDL-001 (si sf-project.env du projet la déclare — HDL_STANDARD —, ou --style).
-# Usage : lint.sh [-t top] [-D MACRO=val]... [-I dir]... [--style|--no-style] [--ip prefixe] fichier_ou_dossier...
+# Usage : lint.sh [-t top] [-D MACRO=val]... [-I dir]... [-P PARAM=val]... [--style|--no-style] [--ip prefixe]
+#                fichier_ou_dossier...
+#   -P : valeur d'un paramètre du top (entier), passée aux trois outils (Verilator -G, slang -G, Icarus -P) ;
+#        exige -t. Jeux de paramètres du projet : lint_all.sh (make lint-all).
 # À lancer depuis la racine du projet.
 # Code de sortie : 0 si aucune erreur, 1 sinon. Les warnings n'échouent pas le lint mais sont listés.
 set -u
@@ -9,6 +12,7 @@ source "$(dirname "$0")/sf_env.sh"   # VERILATOR, IVERILOG, YOSYS (config/defaul
 
 TOP=""
 DEFS=()
+PARAMS=()
 INCS=()
 FILES=()
 STYLE=auto
@@ -19,10 +23,11 @@ while [ $# -gt 0 ]; do
 		-t) TOP="$2"; shift 2 ;;
 		-D) DEFS+=("$2"); shift 2 ;;
 		-I) INCS+=("$2"); shift 2 ;;
+		-P) PARAMS+=("$2"); shift 2 ;;
 		--style) STYLE=force; shift ;;
 		--no-style) STYLE=off; shift ;;
 		--ip) IP="$2"; shift 2 ;;
-		-h|--help) sed -n '2,6p' "$0"; exit 0 ;;
+		-h|--help) sed -n '2,9p' "$0"; exit 0 ;;
 		*)
 			if [ -d "$1" ]; then
 				while IFS= read -r f; do FILES+=("$f"); done < <(find "$1" -type f \( -name '*.v' -o -name '*.sv' \) | sort)
@@ -34,6 +39,10 @@ while [ $# -gt 0 ]; do
 done
 
 [ ${#FILES[@]} -gt 0 ] || { echo "lint.sh : aucun fichier RTL"; exit 1; }
+for p in "${PARAMS[@]+"${PARAMS[@]}"}"; do
+	[[ "$p" =~ ^[A-Za-z_][A-Za-z0-9_]*=-?[0-9]+$ ]] || { echo "lint.sh : -P $p : forme PARAM=entier (décimal)"; exit 1; }
+done
+[ ${#PARAMS[@]} -eq 0 ] || [ -n "$TOP" ] || { echo "lint.sh : -P exige -t <top>"; exit 1; }
 
 LOG_DIR="${LINT_LOG_DIR:-build/lint}"
 mkdir -p "$LOG_DIR"
@@ -42,6 +51,11 @@ FAIL=0
 V_ARGS=(); I_ARGS=(); Y_DEFS=""
 for d in "${DEFS[@]+"${DEFS[@]}"}"; do V_ARGS+=("+define+$d"); I_ARGS+=("-D$d"); Y_DEFS+=" -D$d"; done
 for i in "${INCS[@]+"${INCS[@]}"}"; do V_ARGS+=("-I$i"); I_ARGS+=("-I$i"); Y_DEFS+=" -I$i"; done
+# paramètres du top : Verilator -G, Icarus -P<top>.<nom>, slang -G (read_verilog : chparam après lecture)
+Y_PARAMS=""; Y_CHPARAM=""
+for p in "${PARAMS[@]+"${PARAMS[@]}"}"; do
+	V_ARGS+=("-G$p"); I_ARGS+=("-P$TOP.$p"); Y_PARAMS+=" -G $p"; Y_CHPARAM+="chparam -set ${p%%=*} ${p#*=} $TOP; "
+done
 
 # Code généré (dossiers gen/, SF-HDL-001 HDL-1.6) : compilé avec le reste, mais ses warnings
 # Verilator sont neutralisés (on ne corrige pas un fichier généré) et la norme ne s'y applique pas.
@@ -68,9 +82,10 @@ if command -v "$VERILATOR" >/dev/null; then
 	echo "   -> $nerr erreur(s), $nwarn warning(s)  (log : $LOG_DIR/verilator.log)"
 	# -Wall rend les warnings fatals : on n'échoue que sur les vraies erreurs
 	[ "$nerr" -gt 0 ] && FAIL=1
-	# warnings bloquants : latch, boucle combinatoire, multi-driver
-	if grep -qE '^%Warning-(LATCH|UNOPTFLAT|MULTIDRIVEN)' "$LOG_DIR/verilator.log"; then
-		echo "   -> warning bloquant (LATCH/UNOPTFLAT/MULTIDRIVEN)"
+	# warnings bloquants : latch, boucle combinatoire, multi-driver, $error / $fatal d'élaboration du RTL
+	# (Verilator les classe en warnings USERERROR / USERFATAL ; Icarus et Yosys échouent)
+	if grep -qE '^%Warning-(LATCH|UNOPTFLAT|MULTIDRIVEN|USERERROR|USERFATAL)' "$LOG_DIR/verilator.log"; then
+		echo "   -> warning bloquant (LATCH/UNOPTFLAT/MULTIDRIVEN/USERERROR/USERFATAL)"
 		FAIL=1
 	fi
 	[ $rc -ne 0 ] && [ "$nerr" -eq 0 ] && [ "$nwarn" -eq 0 ] && FAIL=1
@@ -105,10 +120,10 @@ echo "== [3/4] Yosys synth générique ($("$YOSYS" -V 2>/dev/null | awk '{print 
 if [ -n "$YOSYS" ]; then
 	if [ $SLANG -eq 1 ]; then
 		Y_ARGS=(-m slang)
-		READ="read_slang$Y_DEFS ${TOP:+--top $TOP} ${FILES[*]}"
+		READ="read_slang$Y_DEFS$Y_PARAMS ${TOP:+--top $TOP} ${FILES[*]}"
 	else
 		Y_ARGS=()
-		READ="read_verilog -sv$Y_DEFS ${FILES[*]}"
+		READ="read_verilog -sv$Y_DEFS ${FILES[*]}${Y_CHPARAM:+; ${Y_CHPARAM%; }}"
 	fi
 	SYN="synth ${TOP:+-top $TOP}"
 	[ -z "$TOP" ] && SYN="synth -auto-top"

@@ -6,13 +6,17 @@ Import depuis un banc de test (sf-tools en sous-module tools/sf/) :
     from pathlib import Path
     PROJ = Path(__file__).resolve().parents[2]
     sys.path.insert(0, str(PROJ / "tools" / "sf" / "sim"))
-    from sf_cocotb import axil_bus
+    from sf_cocotb import axil_bus, load_param_sets
+
+load_param_sets(PROJ) : {nom: {PARAM: valeur}} lus depuis le fichier PARAM_SETS de sf-project.env (voir
+sf_params.py), la même source que make lint-all.
 
 Le sys.path est modifié dans le module de test lui-même : il vaut pour pytest et pour le processus du
 simulateur, qui réimporte ce module.
 """
 
 from cocotbext.axi import AxiLiteBus, AxiLiteReadBus, AxiLiteWriteBus
+from sf_params import ParamSetsError, load_param_sets  # noqa: F401  (réexport : jeux de paramètres du projet)
 from cocotbext.axi.axil_channels import AxiLiteARBus, AxiLiteAWBus, AxiLiteBBus, AxiLiteRBus, AxiLiteWBus
 
 # Signaux AXI4-Lite pilotés par l'esclave ; tous les autres le sont par le maître

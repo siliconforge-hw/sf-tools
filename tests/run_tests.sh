@@ -61,5 +61,33 @@ else
 	tail -30 "$WORK/sim.log"; fail "simulation axil_bus"
 fi
 
+# --- jeux de paramètres : lecteur Python (sf_params / sf_cocotb) ---
+echo "== sf_params : lecture des jeux de paramètres"
+if "$COCOTB_VENV/bin/pytest" -q -p no:cacheprovider "$SF_ROOT/tests/sim/test_param_sets.py" >"$WORK/params.log" 2>&1; then
+	ok "lecteur : $(grep -oE '[0-9]+ passed' "$WORK/params.log")"
+else
+	tail -20 "$WORK/params.log"; fail "lecteur des jeux de paramètres"
+fi
+
+# --- lint_all.sh : lint de chaque jeu de paramètres (make lint-all) ---
+echo "== lint_all.sh : jeux de paramètres"
+mkdir -p "$WORK/l/src" "$WORK/l/sim"; cp "$SF_ROOT/tests/params/pdemo_top.sv" "$WORK/l/src/"; cp "$SF_ROOT"/tests/params/param_sets*.conf "$WORK/l/sim/"
+cd "$WORK/l"
+printf 'PROJECT=pdemo\nTOP_MODULE=pdemo_top\nIP_PREFIX=pdemo\nHDL_STANDARD=SF-HDL-001\nPARAM_SETS=sim/param_sets.conf\n' >sf-project.env
+if bash "$SF_ROOT/bin/lint_all.sh" -t pdemo_top src/ >"$WORK/lall_ok.log" 2>&1; then ok "jeux corrects : lint-all vert"; else tail -20 "$WORK/lall_ok.log"; fail "jeux corrects : lint-all en échec"; fi
+grep -q 'LINT-ALL : OK (3 jeu(x))' "$WORK/lall_ok.log" && ok "une ligne de résultat par jeu (3)" || fail "résumé par jeu"
+# les paramètres atteignent Yosys : nombre de cellules différent selon le jeu
+cells=$(grep -oE 'OK, [0-9]+ cellules' "$WORK/lall_ok.log" | grep -oE '[0-9]+' | tr '\n' ' ')
+[ "$cells" = "32 16 128 " ] && ok "paramètres transmis à Yosys (cellules par jeu : $cells)" || fail "cellules par jeu inattendues : $cells"
+[ "$(grep -c '0 écart(s) SF-HDL-001' "$WORK/lall_ok.log")" -eq 1 ] && ok "norme contrôlée une seule fois" || fail "norme contrôlée plusieurs fois"
+sed -i 's|^PARAM_SETS=.*|PARAM_SETS=sim/param_sets_bad.conf|' sf-project.env
+if bash "$SF_ROOT/bin/lint_all.sh" -t pdemo_top src/ >"$WORK/lall_bad.log" 2>&1; then
+	fail "jeu défectueux d0 non détecté"
+else
+	grep -q 'ÉCHEC  d0' "$WORK/lall_bad.log" && grep -q '   OK     default' "$WORK/lall_bad.log" && ok "jeu défectueux : seul d0 en échec" || fail "résumé du jeu défectueux"
+	grep -q '^%Warning-USERERROR' build/lint/d0/verilator.log && ok "Verilator : \$error d'élaboration bloquant (USERERROR)" || fail "Verilator : USERERROR absent"
+	grep -q 'Design elaboration failed' build/lint/d0/yosys.log && ok "Yosys + slang : élaboration refusée pour d0" || fail "Yosys : d0 accepté"
+fi
+
 echo
 [ $FAIL -eq 0 ] && echo "TESTS : tous OK" || { echo "TESTS : échec"; exit 1; }

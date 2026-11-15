@@ -149,7 +149,7 @@ for d in ${EXTRA_DIRS//-/}; do keep_dir "$d"; done
 # --- Fichiers du projet ---
 step "fichiers"
 put "$T/sf-project.env" sf-project.env fill && sed -i "s/^HDL_STANDARD=.*/HDL_STANDARD=$HDL_STANDARD/" sf-project.env
-put "$T/Makefile.ip" Makefile || true
+put "$T/Makefile.ip" Makefile fill || true
 PHASE=SPEC; [ -n "$INTO" ] && PHASE="à préciser"
 put "$T/README.ip.md" README.md fill && sed -i -e "s|<résumé>|$CAT_LABEL, préfixe \`$PREFIX\`|" -e "s|<phase>|$PHASE|" README.md
 put "$T/project/CHANGELOG.md" CHANGELOG.md fill || true
