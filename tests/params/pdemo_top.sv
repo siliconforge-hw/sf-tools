@@ -35,7 +35,7 @@ module pdemo_top #(
 	// ============================================================
 	// LOGIQUE SÉQUENTIELLE
 	// ============================================================
-	always_ff @(posedge clk_i) begin
+	always_ff @(posedge clk_i) begin : p_pipe_reg
 		if (!rst_n_i) begin
 			for (int i = 0; i < DEPTH; i++) begin
 				pipe_r[i] <= '0;
@@ -46,7 +46,7 @@ module pdemo_top #(
 				pipe_r[i] <= pipe_r[i-1];
 			end
 		end
-	end
+	end : p_pipe_reg
 
 	// ============================================================
 	// SORTIES

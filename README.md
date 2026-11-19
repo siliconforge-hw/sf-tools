@@ -58,7 +58,7 @@ Un projet créé avant 0.13.0 a une copie complète de l'ancien modèle : elle c
 | `bin/lint.sh` | lint 4 passes : Verilator `-Wall`, Icarus, Yosys + slang, norme SF-HDL-001 ; `-P PARAM=val` | `make lint` |
 | `bin/lint_all.sh` | lint de chaque jeu de paramètres de `PARAM_SETS`, une ligne de résultat par jeu | `make lint-all` |
 | `make/sf.mk` | cibles génériques incluses par le `Makefile` des projets | — |
-| `bin/check_style.py` | contrôle de la norme SF-HDL-001 (activé par `HDL_STANDARD` dans `sf-project.env`) | — |
+| `bin/check_style.py`, `bin/sv_struct.py` | contrôle de la norme SF-HDL-001 (activé par `HDL_STANDARD` dans `sf-project.env`) ; `sv_struct.py` analyse la structure des process (if/else, case, FSM, sorties registrées) | — |
 | `bin/gen_regs.sh` | SystemRDL → banc de registres SV, couche C SF-CS-001, doc, IP-XACT ; `--check` | `make regs`, `make regs-check` |
 | `regmap/gen_c_hw.py` | générateur de `<ip>_regs_hw.h` (structure, macros, hooks, accesseurs typés) | — |
 | `bin/sw_lint.sh` | conformité SF-CS-001 : SF-090 (hôte, ARM, RISC-V), headers seuls (SF-004), cppcheck MISRA, clang-format | `make sw-lint`, `make sw-format` |
@@ -83,7 +83,7 @@ Les messages des outils citent les règles des normes (`%Style-HDL-3.1`, `SF-033
 
 ## Tests de sf-tools
 
-`tests/run_tests.sh` : tests de non-régression des scripts — `gen_regs.sh` (carte avec reset porté par un signal, sorties déterministes) `lint.sh` (top écrit à la main qui instancie le regblock : lint vert ; contre-exemple `MULTIDRIVEN` hors `gen/` : lint en échec) `sim/sf_cocotb.py` (simulation Verilator de ce top par `axil_bus`), `sim/sf_params.py` (lecture et erreurs de format) et `lint_all.sh` (trois jeux corrects, paramètres vérifiés jusqu'à Yosys ; un jeu défectueux qui doit échouer). Lancés par la CI de ce dépôt (`.github/workflows/ci.yml`, outils de `ci/setup_tools.sh` en cache) à chaque push sur `main` et à chaque tag.
+`tests/run_tests.sh` : tests de non-régression des scripts — `gen_regs.sh` (carte avec reset porté par un signal, sorties déterministes) `lint.sh` (top écrit à la main qui instancie le regblock : lint vert ; contre-exemple `MULTIDRIVEN` hors `gen/` : lint en échec) `sim/sf_cocotb.py` (simulation Verilator de ce top par `axil_bus`), `sim/sf_params.py` (lecture et erreurs de format), `check_style.py` (exemple de la norme sans écart, puis une faute par règle de SF-HDL-001 §7–§8 : chacune signalée) et `lint_all.sh` (trois jeux corrects, paramètres vérifiés jusqu'à Yosys ; un jeu défectueux qui doit échouer). Lancés par la CI de ce dépôt (`.github/workflows/ci.yml`, outils de `ci/setup_tools.sh` en cache) à chaque push sur `main` et à chaque tag.
 
 ## Configurer les chemins des outils
 

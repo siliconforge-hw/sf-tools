@@ -23,6 +23,8 @@ import re
 import sys
 from pathlib import Path
 
+import sv_struct as sv
+
 TAB = 4
 
 ID = r"[A-Za-z_]\w*"
@@ -196,6 +198,7 @@ class Checker:
                 break
         self.check_params_and_ports(start, hdr_end)
         body = list(range(hdr_end + 1, end))
+        self.check_structure(start, end)
         self.check_body_indent(body)
         self.check_body_names(body)
         self.check_alignment(body)
@@ -215,6 +218,7 @@ class Checker:
 
     def check_params_and_ports(self, start, hdr_end):
         ports, params = [], []
+        self.ports = []     # (direction, nom, ligne), pour HDL-7.10 et HDL-8.1
         for i in range(start - 1, hdr_end):
             line = self.lines[i]
             code = strip_comment(line)
@@ -232,6 +236,7 @@ class Checker:
             direction = RE_PORT.match(code).group(1)
             names = [n.strip() for n in re.sub(r"\[[^\]]*\]", " ", code).split(",") if n.strip()]
             pname = names[-1].split()[-1] if names else ""
+            self.ports.append((direction, pname, ln))
             suffix = {"input": "_i", "output": "_o", "inout": "_io"}[direction]
             if not pname.endswith(suffix):
                 self.report("HDL-3.1", ln, f"port {direction} '{pname}' : suffixe {suffix} attendu")
@@ -382,6 +387,208 @@ class Checker:
                 if r < last:
                     self.report("HDL-6.2", ln, f"section '{t}' hors ordre ({' → '.join(SECTION_ORDER)})")
                 last = max(last, r)
+
+    # ---- HDL-7.7 à 7.10, HDL-8.x : structure des process (sv_struct) ---------
+    def check_structure(self, start, end):
+        toks = [t for t in sv.tokenize(self.lines) if start <= t.line <= end]
+        blocks = sv.Parser(toks).always_blocks()
+        self.check_cases(toks)
+        self.check_process_labels(blocks)
+        self.check_comb_paths(blocks)
+        self.check_fsm(toks, blocks)
+        self.check_registered_outputs(toks, blocks)
+
+    def check_cases(self, toks):
+        """HDL-7.7 : tout case a un default et se ferme par « endcase // case (<expression>) »."""
+        stack = []
+        for i, tk in enumerate(toks):
+            if tk.text in ("case", "casez", "casex") and i + 1 < len(toks) and toks[i + 1].text == "(":
+                depth, k = 0, i + 1
+                while k < len(toks):
+                    depth += {"(": 1, ")": -1}.get(toks[k].text, 0)
+                    if depth == 0:
+                        break
+                    k += 1
+                stack.append([tk.line, "".join(t.text for t in toks[i + 2:k]), False, tk.text])
+            elif tk.text == "default" and stack and not (i > 0 and toks[i - 1].text in ("{", "'{")):
+                stack[-1][2] = True
+            elif tk.text == "endcase" and stack:
+                line, expr, has_default, kw = stack.pop()
+                if not has_default:
+                    self.report("HDL-7.7", line, f"{kw} ({expr}) sans branche default")
+                c = re.sub(r"\s+", "", comment_of(self.lines[tk.line - 1]))
+                if c != f"//{kw}({expr})" and not c.startswith(f"//{kw}({expr})"):
+                    self.report("HDL-7.7", tk.line, f"'endcase // {kw} ({expr})' attendu")
+
+    def check_process_labels(self, blocks):
+        """HDL-7.8 : « always_… begin : p_<nom> » … « end : p_<nom> »."""
+        for a in blocks:
+            if a.kind not in ("always_ff", "always_comb"):
+                continue
+            body = a.body
+            if not isinstance(body, sv.Block) or not body.label:
+                self.report("HDL-7.8", a.line, f"{a.kind} sans étiquette : 'begin : p_<nom>' attendu")
+                continue
+            if not body.label.startswith("p_"):
+                self.report("HDL-7.8", a.line, f"étiquette '{body.label}' : préfixe p_ attendu")
+            if body.end_label != body.label:
+                self.report("HDL-7.8", body.end_line, f"'end : {body.label}' attendu")
+
+    def check_comb_paths(self, blocks):
+        """HDL-7.9 : dans un always_comb, tout if a un else, pas de valeur par défaut en tête de bloc,
+        chaque signal du bloc affecté sur tous les chemins."""
+        for a in blocks:
+            if a.kind != "always_comb" or a.body is None:
+                continue
+            no_else = [n for n in sv.walk(a.body) if isinstance(n, sv.If) and n.els is None]
+            for n in no_else:
+                self.report("HDL-7.9", n.line, "if sans else dans un always_comb")
+            stmts = a.body.stmts if isinstance(a.body, sv.Block) else [a.body]
+            for k, st in enumerate(stmts):
+                if isinstance(st, sv.Assign):
+                    later = set().union(*[sv.assigned(x) for x in stmts[k + 1:]]) if stmts[k + 1:] else set()
+                    dup = sorted(st.lhs & later)
+                    if dup:
+                        self.report("HDL-7.9", st.line, f"valeur par défaut en tête de bloc ({', '.join(dup)}) : "
+                                                        "l'affecter dans chaque branche (else, default)")
+            if not no_else:
+                missing = sorted(sv.assigned(a.body) - sv.definitely_assigned(a.body))
+                if missing:
+                    self.report("HDL-7.9", a.line, f"non affecté(s) sur tous les chemins : {', '.join(missing)}")
+
+    def input_derived(self, toks):
+        """Ports d'entrée, et signaux d'un assign continu qui en lit un (un niveau)."""
+        inputs = {n for d, n, _ in getattr(self, "ports", []) if d == "input"}
+        derived = set(inputs)
+        for tgt, expr, _ in sv.continuous_assigns(toks):
+            if any(t.text in inputs for t in expr):
+                derived.add(tgt)
+        return derived
+
+    def check_fsm(self, toks, blocks):
+        """HDL-8.1 à 8.5 : FSM = type enum dont tous les membres sont S_*."""
+        labels = {a.body.label: a for a in blocks if isinstance(a.body, sv.Block) and a.body.label}
+        for tname, members, line in sv.enums(toks):
+            if not members or not all(m.startswith("S_") for m in members):
+                continue
+            m = re.fullmatch(r"(\w+)_state_t", tname)
+            if not m:
+                self.report("HDL-8.2", line, f"type d'états '{tname}' : '<nom>_state_t' attendu")
+                continue
+            nom = m.group(1)
+            sr, sn = f"{nom}_state_r", f"{nom}_state_next"
+            names = {"next": f"p_{nom}_fsm_next", "reg": f"p_{nom}_fsm_reg", "out": f"p_{nom}_fsm_out"}
+            kinds = {"next": "always_comb", "reg": "always_ff", "out": "always_comb"}
+            missing = [n for n in names.values() if n not in labels]
+            if missing:
+                self.report("HDL-8.2", line, f"FSM '{nom}' : process {', '.join(missing)} attendu(s) "
+                                             "(transitions, registre d'état, sorties)")
+            for k, n in names.items():
+                if n in labels and labels[n].kind != kinds[k]:
+                    self.report("HDL-8.2", labels[n].line, f"{n} : {kinds[k]} attendu")
+            nxt, reg, out = (labels.get(names[k]) for k in ("next", "reg", "out"))
+            if nxt:
+                extra = sorted(sv.assigned(nxt.body) - {sn})
+                if extra:
+                    self.report("HDL-8.2", nxt.line, f"{names['next']} ne calcule que {sn} (aussi : {', '.join(extra)}) : "
+                                                     "chemin de données dans un process à part")
+                self.check_fsm_case(nxt, {sr}, members, {sn}, "HDL-8.4",
+                                    f"transition non explicite sur un chemin ('else {sn} = {sr};' attendu)")
+            if reg and sr not in sv.assigned(reg.body):
+                self.report("HDL-8.2", reg.line, f"{names['reg']} : '{sr} <= {sn};' attendu")
+            if out:
+                outs = sv.assigned(out.body)
+                self.check_fsm_case(out, {sr, sn}, members, outs, "HDL-8.5", "sorties non affectées")
+                bad = sorted(sv.reads(out.body) & self.input_derived(toks))
+                if bad:
+                    self.report("HDL-8.1", out.line, f"sorties de Mealy : {names['out']} lit {', '.join(bad)} (entrée) ; "
+                                                     "Moore par défaut, sinon 'sf-hdl: waive HDL-8.1 <raison>'")
+
+    def check_fsm_case(self, alw, exprs, members, need, rule, what):
+        case = next((n for n in sv.walk(alw.body) if isinstance(n, sv.Case) and n.expr.replace(" ", "") in exprs), None)
+        if case is None:
+            self.report("HDL-8.3", alw.line, f"'case ({' ou '.join(sorted(exprs))})' attendu")
+            return
+        covered = {lb for it in case.items if not it.is_default for lb in it.labels}
+        absent = [s for s in members if s not in covered]
+        if absent:
+            self.report("HDL-8.3", case.line, f"états sans branche : {', '.join(absent)}")
+        for it in case.items:
+            miss = sorted(need - sv.definitely_assigned(it.stmt))
+            if miss:
+                tag = "default" if it.is_default else ", ".join(it.labels)
+                self.report(rule, it.line, f"{tag} : {what} : {', '.join(miss)}" if rule == "HDL-8.5" else f"{tag} : {what}")
+
+    def check_registered_outputs(self, toks, blocks):
+        """HDL-7.10 : dans un module avec horloge, chaque sortie vient directement d'un registre
+        (assign <sortie> = <registre>;) ou d'une sortie de sous-module."""
+        ports = getattr(self, "ports", [])
+        if not any(d == "input" and re.fullmatch(r"clk(_[a-z0-9]+)?_i", n) for d, n, _ in ports):
+            return
+        flops = set()
+        comb = set()
+        for a in blocks:
+            for n in sv.walk(a.body):
+                if isinstance(n, sv.Assign):
+                    (flops if a.kind == "always_ff" else comb).update(n.lhs)
+        conn = sv.connected_signals(toks)
+        sources = flops | conn
+        drivers = {}
+        for tgt, expr, ln in sv.continuous_assigns(toks):
+            drivers.setdefault(tgt, []).append((expr, ln))
+        for d, o, ln in ports:
+            if d != "output" or o in conn or o in flops:
+                continue
+            if o in comb:
+                self.report("HDL-7.10", ln, f"sortie '{o}' affectée dans un always_comb : sortie registrée attendue "
+                                            f"('assign {o} = <registre>;')")
+                continue
+            for expr, al in drivers.get(o, []):
+                if not self.is_register_expr(expr, sources):
+                    self.report("HDL-7.10", al, f"sortie '{o}' : logique entre registre et port ; 'assign {o} = <registre>;' "
+                                                "attendu (handshake dans le cycle : 'sf-hdl: waive HDL-7.10 <raison>')")
+
+    @staticmethod
+    def is_register_expr(expr, sources):
+        """Registre (sélections et membres admis), concaténation de registres, ou constante."""
+        toks = [t.text for t in expr]
+        while len(toks) >= 2 and toks[0] == "(" and toks[-1] == ")":
+            toks = toks[1:-1]
+        parts = [toks]
+        if toks and toks[0] == "{" and toks[-1] == "}":
+            parts, cur, depth = [], [], 0
+            for x in toks[1:-1]:
+                if x in ("(", "[", "{"):
+                    depth += 1
+                elif x in (")", "]", "}"):
+                    depth -= 1
+                if x == "," and depth == 0:
+                    parts.append(cur)
+                    cur = []
+                else:
+                    cur.append(x)
+            parts.append(cur)
+        for p in parts:
+            if not p:
+                return False
+            if len(p) == 1 and (re.fullmatch(r"\d*'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+|'[01xzXZ]|\d+|[A-Z][A-Z0-9_]*", p[0])):
+                continue
+            if p[0] not in sources:
+                return False
+            k = 1
+            while k < len(p):
+                if p[k] == "[":
+                    depth = 0
+                    while k < len(p):
+                        depth += {"[": 1, "]": -1}.get(p[k], 0)
+                        k += 1
+                        if depth == 0:
+                            break
+                elif p[k] == "." and k + 1 < len(p):
+                    k += 2
+                else:
+                    return False
+        return True
 
     # ---- HDL-7.1 fonctions et tâches ------------------------------------------
     def check_subprograms(self):

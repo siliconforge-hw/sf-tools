@@ -23,19 +23,19 @@ module multidriven_bad (
 	// ============================================================
 	// LOGIQUE SÉQUENTIELLE
 	// ============================================================
-	always_ff @(posedge clk_i) begin
+	always_ff @(posedge clk_i) begin : p_cnt_reg
 		if (!rst_n_i) begin
 			cnt_r <= '0;
 		end else begin
 			cnt_r <= cnt_r + 4'd1;
 		end
-	end
+	end : p_cnt_reg
 
-	always_ff @(posedge clk_i) begin
+	always_ff @(posedge clk_i) begin : p_cnt_clear_reg
 		if (clr_i) begin
 			cnt_r <= '0;
 		end
-	end
+	end : p_cnt_clear_reg
 
 	// ============================================================
 	// SORTIES

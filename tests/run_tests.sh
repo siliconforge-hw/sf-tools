@@ -61,6 +61,14 @@ else
 	tail -30 "$WORK/sim.log"; fail "simulation axil_bus"
 fi
 
+# --- check_style.py : règles de SF-HDL-001 §7 et §8 (exemple de la norme + un cas par faute) ---
+echo "== check_style.py : SF-HDL-001 v1.5"
+if "$COCOTB_VENV/bin/pytest" -q -p no:cacheprovider "$SF_ROOT/tests/style/test_style_rules.py" >"$WORK/style.log" 2>&1; then
+	ok "règles §7 / §8 : $(grep -oE '[0-9]+ passed' "$WORK/style.log") (exemple de la norme propre, chaque faute signalée)"
+else
+	tail -30 "$WORK/style.log"; fail "règles §7 / §8"
+fi
+
 # --- jeux de paramètres : lecteur Python (sf_params / sf_cocotb) ---
 echo "== sf_params : lecture des jeux de paramètres"
 if "$COCOTB_VENV/bin/pytest" -q -p no:cacheprovider "$SF_ROOT/tests/sim/test_param_sets.py" >"$WORK/params.log" 2>&1; then

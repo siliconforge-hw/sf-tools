@@ -26,20 +26,20 @@ module <ip>_<role> #(
 	// ============================================================
 	// LOGIQUE SÉQUENTIELLE
 	// ============================================================
-	always_ff @(posedge clk_i) begin
+	always_ff @(posedge clk_i) begin : p_data_reg
 		if (!rst_n_i) begin
 			data_r	<= '0;
 		end else begin
 			data_r	<= data_next;
 		end
-	end
+	end : p_data_reg
 
 	// ============================================================
 	// LOGIQUE COMBINATOIRE
 	// ============================================================
-	always_comb begin
+	always_comb begin : p_data_next
 		data_next	= data_i;
-	end
+	end : p_data_next
 
 	// ============================================================
 	// SORTIES
