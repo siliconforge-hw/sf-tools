@@ -1,5 +1,23 @@
 # Changelog — sf-tools
 
+## [0.14.0] — 2026-11-19
+### Changed
+- **SF-HDL-001 v1.5** (`docs/standards/SF-HDL-001-v1.5.md`) : nouvelle §8 Machines à états — Moore par défaut
+  (Mealy par dérogation HDL-8.1), trois process `p_<nom>_fsm_next` / `_reg` / `_out`, type `<nom>_state_t`,
+  une branche par état, toutes les transitions (maintien compris) et toutes les sorties dans chaque état,
+  sorties registrées décodées depuis l'état suivant ; HDL-7.7 `case` avec `default` et
+  `endcase // case (<expr>)` ; HDL-7.8 process étiquetés `p_<nom>`, étiquette répétée en fin de bloc ;
+  HDL-7.9 `if` toujours suivi d'un `else` dans `always_comb`, chaque branche affecte tous les signaux, plus de
+  valeurs par défaut en tête ; HDL-7.10 sorties de module registrées ; HDL-7.4 description complète du reset
+  dans la DS ; exemple complet réécrit et vérifié en simulation
+- `check_style.py` contrôle HDL-7.7 à 7.10 et 8.1 à 8.5, par une analyse structurelle des process
+  (`bin/sv_struct.py`). **Un projet qui passe à cette version voit ces écarts dans `make lint`** : monter le
+  sous-module au moment de mettre son RTL en conformité (ou rester épinglé sur 0.13.x)
+- `templates/module.sv` : process étiquetés
+### Added
+- Tests : l'exemple de la norme (`tests/style/good/uart_tx.sv`, vérifié identique au bloc de la norme) passe
+  sans écart ; 16 cas d'une seule faute, chacun signalé par la règle attendue (dont une dérogation respectée)
+
 ## [0.13.0] — 2026-11-15
 ### Added
 - `make/sf.mk` : cibles génériques incluses par le `Makefile` du projet (`include $(SF_TOOLS)/make/sf.mk`) ;
