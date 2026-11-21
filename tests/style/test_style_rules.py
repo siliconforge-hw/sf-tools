@@ -92,3 +92,74 @@ def test_rule(tmp_path, name):
         text = text.replace("\talways_comb begin : p_tx_fsm_out",
                             "\t// sf-hdl: waive HDL-8.1 test de la dérogation\n\talways_comb begin : p_tx_fsm_out")
     assert rules_of(tmp_path, f"uart_{name}", text) == expected
+
+
+# ---------------------------------------------------------------------- HDL-7.10 : irq_o (SF-REG-001 REG-7)
+IRQ_TOP = """// ============================================================
+// Module      : uart_irq_top
+// Projet      : IP002 uart
+// Description : interruption de niveau d'un top (SF-REG-001 REG-7)
+// Référence   : IP002-DS-v1.0 §5
+// ============================================================
+
+`default_nettype none
+
+module uart_irq_top (
+	input	logic			clk_i,
+	input	logic			rst_n_i,
+	input	logic	[1:0]	is_i,
+	input	logic	[1:0]	ie_i,
+	output	logic			irq_o
+);
+
+	// ============================================================
+	// SIGNAUX INTERNES
+	// ============================================================
+	logic	[1:0]	is_r, ie_r;
+	logic			irq_r;
+
+	// ============================================================
+	// LOGIQUE SÉQUENTIELLE
+	// ============================================================
+	always_ff @(posedge clk_i) begin : p_irq_reg
+		if (!rst_n_i) begin
+			is_r	<= '0;
+			ie_r	<= '0;
+			irq_r	<= 1'b0;
+		end else begin
+			is_r	<= is_i;
+			ie_r	<= ie_i;
+			irq_r	<= |(is_r & ie_r);
+		end
+	end : p_irq_reg
+
+	// ============================================================
+	// SORTIES
+	// ============================================================
+	assign irq_o	= IRQ;
+
+endmodule : uart_irq_top
+
+`default_nettype wire
+"""
+
+
+@pytest.mark.parametrize("expr, expected", [
+    ("irq_r", []),                       # registrée : REG-7 v1.3, HDL-7.10
+    ("|(is_r & ie_r)", ["HDL-7.10"]),    # combinatoire : refusée
+])
+def test_irq_output(tmp_path, expr, expected):
+    f = tmp_path / "uart_irq_top.sv"
+    f.write_text(IRQ_TOP.replace("IRQ", expr))
+    assert sorted({r for r, _, _ in check_style.Checker(f, "uart").run()}) == expected
+
+
+def test_generated_code_is_excluded(tmp_path):
+    """HDL-1.6 : un fichier sous gen/ n'est pas contrôlé, même avec une sortie combinatoire."""
+    import subprocess
+    gen = tmp_path / "src" / "gen"
+    gen.mkdir(parents=True)
+    (gen / "uart_irq_top.sv").write_text(IRQ_TOP.replace("IRQ", "|(is_r & ie_r)"))
+    out = subprocess.run([sys.executable, str(SF_ROOT / "bin" / "check_style.py"), "--force", "--ip", "uart",
+                          str(tmp_path / "src")], capture_output=True, text=True)
+    assert out.returncode == 0 and "%Style" not in out.stdout, out.stdout
