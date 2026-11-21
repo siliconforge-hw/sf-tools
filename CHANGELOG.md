@@ -1,5 +1,17 @@
 # Changelog — sf-tools
 
+## [0.14.1] — 2026-11-21
+### Fixed
+- **SF-REG-001 v1.3**, REG-7 : `irq_o` est registrée (et non plus « peut être registrée »), en accord avec
+  SF-HDL-001 HDL-7.10. Avec un banc de registres généré, un cycle de retard par rapport à `IS` (le top ne voit
+  que la valeur courante de `IS` / `IE` par `hwif_out`) ; supprimable avec un banc écrit à la main ; la DS
+  donne la latence réelle
+- SF-HDL-001 v1.5 (précision, sans changement de règle) : HDL-7.10 traite le cas où l'état suivant n'est pas
+  accessible ; titre de la §10 « Compatibilité outils » sans date, chaque vérification gardant la sienne
+### Added
+- Tests : sortie `irq_o` d'un top, combinatoire (refusée, HDL-7.10) et registrée (acceptée) ; code sous
+  `gen/` exclu du contrôle (HDL-1.6)
+
 ## [0.14.0] — 2026-11-19
 ### Changed
 - **SF-HDL-001 v1.5** (`docs/standards/SF-HDL-001-v1.5.md`) : nouvelle §8 Machines à états — Moore par défaut
