@@ -127,4 +127,5 @@ def test_runner():
         test_dir=Path(__file__).parent,
         build_dir=build_dir,
         waves=bool(int(os.getenv("WAVES") or 0)),
+        results_xml=str(build_dir / "results.xml"),     # lu par make sim-report (bin/sim_report.py)
     )

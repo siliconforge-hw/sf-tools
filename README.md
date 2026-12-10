@@ -56,6 +56,7 @@ Un projet créé avant 0.13.0 a une copie complète de l'ancien modèle : elle c
 | Fichier | Rôle | Cible make |
 |---|---|---|
 | `bin/lint.sh` | lint 4 passes : Verilator `-Wall`, Icarus, Yosys + slang, norme SF-HDL-001 ; `-P PARAM=val` | `make lint` |
+| `bin/lint_report.py`, `bin/sim_report.py` | rapports JSON du lint et des simulations (format : `docs/json-reports.md`) | `make lint`, `make sim-report` |
 | `bin/lint_all.sh` | lint de chaque jeu de paramètres de `PARAM_SETS`, une ligne de résultat par jeu | `make lint-all` |
 | `make/sf.mk` | cibles génériques incluses par le `Makefile` des projets | — |
 | `bin/check_style.py`, `bin/sv_struct.py` | contrôle de la norme SF-HDL-001 (activé par `HDL_STANDARD` dans `sf-project.env`) ; `sv_struct.py` analyse la structure des process (if/else, case, FSM, sorties registrées) | — |
@@ -73,6 +74,8 @@ Un projet créé avant 0.13.0 a une copie complète de l'ancien modèle : elle c
 | `templates/` | modèles d'un nouveau projet (`project/` : docs, synth FPGA/ASIC, CHANGELOG, .gitignore) : `Makefile.ip`, `sf-project.env`, `module.sv`, `test_top.py` (cocotb), `README.ip.md`, `editorconfig`, `misra_suppressions.txt`, `ci.yml` (GitHub Actions), `module.v` (Verilog-2005) | — |
 | `hooks/pre-commit` | hook git : `lint` / `regs-check` / `sw-lint` selon les fichiers indexés | `make hooks` |
 | `ci/setup_tools.sh`, `ci/versions.env`, `ci/requirements-*.txt` | installation épinglée de la chaîne d'outils (CI, nouveau poste Ubuntu 24.04) | — |
+
+**Rapports JSON** : chaque outil écrit aussi un rapport sous `build/` (`build/lint/lint.json`, `build/lint/lint_all.json`, `build/regs/<ip>_regs.json`, `build/cocotb/sim_report.json`), lu par la CI, les scripts ou un assistant au lieu des journaux. Format et emplacements : `docs/json-reports.md`.
 
 Les messages des outils citent les règles des normes (`%Style-HDL-3.1`, `SF-033`, `DP-02`…) : leur texte est dans `docs/standards/`. Le texte des règles MISRA C:2012, payant, n'est pas reproduit (numéros seulement).
 

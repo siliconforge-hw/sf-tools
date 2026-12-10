@@ -19,6 +19,7 @@ norme (déclarations ANSI, une déclaration par ligne). Il ne remplace pas la re
 """
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -651,6 +652,7 @@ def main():
     ap.add_argument("--tab", type=int, default=4)
     ap.add_argument("--project", help="racine du projet : contrôle seulement si sf-project.env (ou CLAUDE.md) déclare SF-HDL-001")
     ap.add_argument("--force", action="store_true", help="contrôler même si la norme n'est pas déclarée")
+    ap.add_argument("--json", metavar="FICHIER", help="écrire aussi les écarts en JSON (docs/json-reports.md)")
     ap.add_argument("paths", nargs="+")
     a = ap.parse_args()
     TAB = a.tab
@@ -658,6 +660,7 @@ def main():
         declared, ip = project_config(a.project)
         if not declared and not a.force:
             print("   -> norme SF-HDL-001 non déclarée (sf-project.env : HDL_STANDARD) : contrôle ignoré", file=sys.stderr)
+            write_json(a.json, False, 0, [])
             return 0
         a.ip = a.ip or ip
     if not a.ip:
@@ -667,6 +670,7 @@ def main():
         files += sorted(p.rglob("*.sv")) if p.is_dir() else [p]
     files = [f for f in files if "gen" not in f.parts]
     total = 0
+    issues = []
     for f in files:
         if f.suffix != ".sv":
             continue
@@ -674,9 +678,21 @@ def main():
             continue
         for rule, ln, msg in sorted(Checker(f, a.ip).run(), key=lambda x: x[1]):
             print(f"%Style-{rule}: {f}:{ln}: {msg}")
+            issues.append({"rule": rule, "file": str(f), "line": ln, "message": msg})
             total += 1
-    print(f"   -> {total} écart(s) SF-HDL-001 sur {len([f for f in files if f.suffix == '.sv'])} fichier(s)", file=sys.stderr)
+    nfiles = len([f for f in files if f.suffix == ".sv"])
+    print(f"   -> {total} écart(s) SF-HDL-001 sur {nfiles} fichier(s)", file=sys.stderr)
+    write_json(a.json, True, nfiles, issues)
     return 1 if total else 0
+
+
+def write_json(path, checked, nfiles, issues):
+    """Rapport JSON du contrôle (schéma sf-tools/style/1, docs/json-reports.md)."""
+    if not path:
+        return
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(json.dumps({"schema": "sf-tools/style/1", "standard": "SF-HDL-001", "checked": checked,
+                                      "files": nfiles, "issues": issues}, ensure_ascii=False, indent=2) + "\n")
 
 
 if __name__ == "__main__":

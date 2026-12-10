@@ -8,6 +8,14 @@ WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 FAIL=0
 ok()   { echo "   OK    $*"; }
 fail() { echo "   ÉCHEC $*"; FAIL=1; }
+# jcheck <description> <rapport.json> <expression Python sur r (le rapport chargé)>
+jcheck() {
+	if python3 -c "import json,sys; r=json.load(open(sys.argv[1])); sys.exit(0 if ($3) else 1)" "$2" 2>/dev/null; then
+		ok "JSON : $1"
+	else
+		fail "JSON : $1 ($2)"
+	fi
+}
 
 # --- gen_regs.sh : reset par signal (SF-REG-001 §7), sorties déterministes ---
 echo "== gen_regs.sh : reset par signal"
@@ -20,6 +28,14 @@ for f in src/gen/sigreset_regs.sv src/gen/sigreset_regs_pkg.sv sw/gen/sigreset_r
 	cmp -s "$f" "$WORK/run1/$f" && ok "identique sur deux générations : $f" || fail "diffère d'une génération à l'autre : $f"
 done
 if bash "$SF_ROOT/bin/gen_regs.sh" --check regs/sigreset.rdl >"$WORK/check.log" 2>&1; then ok "--check renvoie 0"; else cat "$WORK/check.log"; fail "--check renvoie 1"; fi
+jcheck "registres à jour (status ok, mode check, reset par signal div_reset)" build/regs/sigreset_regs.json \
+	'r["schema"] == "sf-tools/regs/1" and r["status"] == "ok" and r["mode"] == "check" and r["signal_resets"] == ["div_reset"]'
+echo "<!-- modifié -->" >>docs/gen/sigreset_regs.md
+bash "$SF_ROOT/bin/gen_regs.sh" --check regs/sigreset.rdl >/dev/null 2>&1 || true
+jcheck "registres périmés (status stale, fichier listé)" build/regs/sigreset_regs.json \
+	'r["status"] == "stale" and r["stale"] == ["docs/gen/sigreset_regs.md"]'
+bash "$SF_ROOT/bin/gen_regs.sh" regs/sigreset.rdl >/dev/null 2>&1
+jcheck "registres régénérés (status generated)" build/regs/sigreset_regs.json 'r["status"] == "generated" and r["mode"] == "generate"'
 grep -q 'signal `div_reset`' docs/gen/sigreset_regs.md && ok "markdown : reset « signal \`div_reset\` »" || fail "markdown : reset du champ DIV"
 ! grep -rqE ' at 0x[0-9a-f]+>' src sw docs ipxact && ok "aucun repr d'objet Python" || fail "repr d'objet Python dans une sortie"
 ! grep -q 'Unsupported type of node' "$WORK/gen2.log" && ok "pas d'avertissement bénin de l'exporteur markdown" || fail "avertissement SignalNode affiché"
@@ -41,6 +57,8 @@ else
 fi
 [ "$(grep -c '^%Warning' build/lint/verilator.log)" -eq 0 ] && ok "Verilator : 0 warning (code généré neutralisé, MULTIDRIVEN compris)" || fail "Verilator : warnings restants"
 grep -q 'lint_off -rule MULTIDRIVEN -file "\*/gen/\*"' build/lint/gen_waivers.vlt && ok "dérogation MULTIDRIVEN limitée à */gen/*" || fail "dérogation MULTIDRIVEN absente ou trop large"
+jcheck "lint vert : status ok, Icarus non applicable, 0 bloquant, messages du code généré ignorés, cellules" build/lint/lint.json \
+	'r["schema"] == "sf-tools/lint/1" and r["status"] == "ok" and r["passes"]["iverilog"]["status"] == "na" and r["summary"]["blocking"] == 0 and r["summary"]["ignored"] > 0 and r["cells"] > 0 and r["passes"]["style"]["status"] == "ok"'
 # contre-exemple : MULTIDRIVEN dans du RTL écrit à la main → le lint doit échouer
 if bash "$SF_ROOT/bin/lint.sh" -t multidriven_bad --style src/multidriven_bad.sv >"$WORK/lint_bad.log" 2>&1; then
 	fail "MULTIDRIVEN hors gen/ non détecté"
@@ -48,6 +66,8 @@ else
 	grep -q 'warning bloquant' "$WORK/lint_bad.log" && grep -q '^%Warning-MULTIDRIVEN' build/lint/verilator.log \
 		&& ok "MULTIDRIVEN hors gen/ toujours bloquant" || { cat "$WORK/lint_bad.log"; fail "échec du contre-exemple pour une autre raison"; }
 fi
+jcheck "lint en échec : MULTIDRIVEN Verilator localisé et bloquant, Yosys regroupé par signal" build/lint/lint.json \
+	'r["status"] == "fail" and any(i["tool"] == "verilator" and i["rule"] == "MULTIDRIVEN" and i["blocking"] and i["file"].endswith("multidriven_bad.sv") and isinstance(i["line"], int) for i in r["issues"]) and [i["message"] for i in r["issues"] if i["tool"] == "yosys" and i["rule"] == "MULTIDRIVEN"] == ["pilotes multiples sur multidriven_bad.cnt_r [0..3]"]'
 
 # --- sim/sf_cocotb.py : axil_bus sur des ports suffixés (HDL-3.4), simulation Verilator ---
 echo "== sf_cocotb.axil_bus : simulation (Verilator)"
@@ -96,6 +116,25 @@ else
 	grep -q '^%Warning-USERERROR' build/lint/d0/verilator.log && ok "Verilator : \$error d'élaboration bloquant (USERERROR)" || fail "Verilator : USERERROR absent"
 	grep -q 'Design elaboration failed' build/lint/d0/yosys.log && ok "Yosys + slang : élaboration refusée pour d0" || fail "Yosys : d0 accepté"
 fi
+jcheck "lint-all : un rapport par jeu, seul d0 en échec, USERERROR bloquant" build/lint/lint_all.json \
+	'r["schema"] == "sf-tools/lint-all/1" and r["status"] == "fail" and [(x["name"], x["status"]) for x in r["sets"]] == [("default", "ok"), ("d0", "fail")] and r["sets"][1]["report"]["params"] == {"DEPTH_LOG2": 0} and any(i["rule"] == "USERERROR" and i["blocking"] for i in r["sets"][1]["report"]["issues"])'
+
+# --- sim_report.py : résumé JSON des résultats cocotb ---
+echo "== sim_report.py : résumé des simulations"
+if python3 "$SF_ROOT/bin/sim_report.py" --build "$WORK/build/cocotb" --out "$WORK/sim_ok.json" >"$WORK/simrep.log" 2>&1; then
+	ok "rapport écrit, code de sortie 0"
+else
+	cat "$WORK/simrep.log"; fail "sim_report.py en échec sur une simulation verte"
+fi
+jcheck "simulation verte : 4 PASS, graines relevées" "$WORK/sim_ok.json" \
+	'r["schema"] == "sf-tools/sim/1" and r["status"] == "ok" and r["summary"]["pass"] == 4 and r["summary"]["fail"] == 0 and all(isinstance(t["seed"], int) for x in r["runs"] for t in x["testcases"])'
+mkdir -p "$WORK/simfail/verilator_d0"
+cat >"$WORK/simfail/verilator_d0/results.xml" <<'XML'
+<testsuites name="cocotb tests"><testsuite name="tc_x" tests="2"><testcase classname="tc_x" name="tc_ok" time="0.1"><properties><property name="random_seed" value="42" /></properties></testcase><testcase classname="tc_x" name="tc_ko" time="0.2"><properties><property name="random_seed" value="42" /></properties><failure message="AssertionError: reçu 0x41, attendu 0x42" /></testcase></testsuite></testsuites>
+XML
+python3 "$SF_ROOT/bin/sim_report.py" --build "$WORK/simfail" --out "$WORK/sim_ko.json" >/dev/null 2>&1 && fail "sim_report.py : code 0 malgré un échec" || ok "simulation en échec : code de sortie non nul"
+jcheck "simulation en échec : test, configuration, graine et message relevés" "$WORK/sim_ko.json" \
+	'r["status"] == "fail" and r["failures"] == [{"run": "verilator_d0", "module": "tc_x", "name": "tc_ko", "seed": 42, "message": "AssertionError: reçu 0x41, attendu 0x42"}]'
 
 echo
 [ $FAIL -eq 0 ] && echo "TESTS : tous OK" || { echo "TESTS : échec"; exit 1; }

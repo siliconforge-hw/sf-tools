@@ -86,4 +86,5 @@ def test_runner():
         timescale=("1ns", "1ps"),
         always=True,
     )
-    runner.test(hdl_toplevel=TOP, test_module=Path(__file__).stem, test_dir=Path(__file__).parent, build_dir=build_dir)
+    runner.test(hdl_toplevel=TOP, test_module=Path(__file__).stem, test_dir=Path(__file__).parent, build_dir=build_dir,
+                results_xml=str(build_dir / "results.xml"))

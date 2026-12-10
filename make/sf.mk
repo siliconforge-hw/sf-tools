@@ -68,7 +68,7 @@ sw-format: ## Appliquer clang-format au C écrit à la main (sw/, hors gen/)
 # ============================================================
 # SIMULATION — cocotb
 # ============================================================
-.PHONY: sim sim-all wave
+.PHONY: sim sim-all sim-report wave
 
 SIM ?= icarus
 WAVES ?= 0
@@ -79,6 +79,9 @@ sim: ## Simulation cocotb — make sim [SIM=icarus|verilator] [WAVES=1]
 sim-all: ## Régression cocotb sur Icarus puis Verilator
 	SIM=icarus    $(COCOTB_VENV)/bin/pytest $(SIM_DIR)/cocotb -v
 	SIM=verilator $(COCOTB_VENV)/bin/pytest $(SIM_DIR)/cocotb -v
+
+sim-report: ## Résumé JSON des simulations (build/cocotb/sim_report.json), même après un échec
+	python3 $(SF_TOOLS)/bin/sim_report.py --build $(BUILD_DIR)/cocotb
 
 wave: ## Ouvrir les formes d'onde — make wave [SIM=icarus]
 	$(GTKWAVE) $$(ls -t $(BUILD_DIR)/cocotb/$(SIM)/*.fst | head -1) &

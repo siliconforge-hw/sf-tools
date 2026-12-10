@@ -7,6 +7,7 @@
 #        exige -t. Jeux de paramètres du projet : lint_all.sh (make lint-all).
 # À lancer depuis la racine du projet.
 # Code de sortie : 0 si aucune erreur, 1 sinon. Les warnings n'échouent pas le lint mais sont listés.
+# Rapport JSON : $LINT_LOG_DIR/lint.json (défaut build/lint/lint.json), format : docs/json-reports.md.
 set -u
 source "$(dirname "$0")/sf_env.sh"   # VERILATOR, IVERILOG, YOSYS (config/defaults.env, ~/.config/sf-tools/config.env)
 
@@ -46,7 +47,10 @@ done
 
 LOG_DIR="${LINT_LOG_DIR:-build/lint}"
 mkdir -p "$LOG_DIR"
+rm -f "$LOG_DIR"/{verilator,iverilog,yosys,style}.log "$LOG_DIR"/{style,lint}.json
 FAIL=0
+# statut de chaque passe pour le rapport JSON : ok | fail | na (non applicable) | skipped
+V_ST=skipped; I_ST=skipped; Y_ST=skipped; S_ST=skipped
 
 V_ARGS=(); I_ARGS=(); Y_DEFS=""
 for d in "${DEFS[@]+"${DEFS[@]}"}"; do V_ARGS+=("+define+$d"); I_ARGS+=("-D$d"); Y_DEFS+=" -D$d"; done
@@ -89,6 +93,7 @@ if command -v "$VERILATOR" >/dev/null; then
 		FAIL=1
 	fi
 	[ $rc -ne 0 ] && [ "$nerr" -eq 0 ] && [ "$nwarn" -eq 0 ] && FAIL=1
+	V_ST=ok; [ $FAIL -eq 0 ] || V_ST=fail     # première passe : FAIL ne vient que d'elle
 else
 	echo "   verilator absent, passe ignorée"
 fi
@@ -96,15 +101,15 @@ fi
 echo "== [2/4] Icarus iverilog -g2012"
 if command -v "$IVERILOG" >/dev/null; then
 	if "$IVERILOG" -g2012 -Wall ${TOP:+-s "$TOP"} "${I_ARGS[@]+"${I_ARGS[@]}"}" -o /dev/null "${FILES[@]}" >"$LOG_DIR/iverilog.log" 2>&1; then
-		echo "   -> OK"
+		echo "   -> OK"; I_ST=ok
 	elif [ ${#GEN_FILES[@]} -gt 0 ] && ! grep -E '^[^:]+:[0-9]+:' "$LOG_DIR/iverilog.log" | grep -qv '/gen/'; then
 		# tous les messages viennent du code généré (PeakRDL : struct non packés, variables automatic)
 		n=$(grep -cE '^[^:]+:[0-9]+:' "$LOG_DIR/iverilog.log")
-		echo "   -> non applicable : $n message(s), tous dans le code généré, non supporté par Icarus (log : $LOG_DIR/iverilog.log)"
+		echo "   -> non applicable : $n message(s), tous dans le code généré, non supporté par Icarus (log : $LOG_DIR/iverilog.log)"; I_ST=na
 	else
 		head -20 "$LOG_DIR/iverilog.log"
 		echo "   -> ÉCHEC (log : $LOG_DIR/iverilog.log)"
-		FAIL=1
+		FAIL=1; I_ST=fail
 	fi
 	grep -i 'warning' "$LOG_DIR/iverilog.log" | head -10
 else
@@ -127,6 +132,7 @@ if [ -n "$YOSYS" ]; then
 	fi
 	SYN="synth ${TOP:+-top $TOP}"
 	[ -z "$TOP" ] && SYN="synth -auto-top"
+	Y_ST=ok
 	if "$YOSYS" "${Y_ARGS[@]+"${Y_ARGS[@]}"}" -p "$READ; $SYN; check; stat" >"$LOG_DIR/yosys.log" 2>&1; then
 		# read_verilog signale « Latch inferred » ; read_slang produit une boucle combinatoire
 		latches=$(grep -cE 'Latch inferred|found logic loop' "$LOG_DIR/yosys.log")
@@ -136,12 +142,12 @@ if [ -n "$YOSYS" ]; then
 		echo "   -> OK, ${cells:-?} cellules, $latches latch(s)/boucle(s) combinatoire(s)  (log : $LOG_DIR/yosys.log)"
 		if [ "$latches" -gt 0 ]; then
 			grep -E -A3 'Latch inferred|found logic loop' "$LOG_DIR/yosys.log" | head -12
-			FAIL=1
+			FAIL=1; Y_ST=fail
 		fi
 		if [ "$drivers" -gt 0 ]; then
 			echo "   -> pilotes multiples sur $drivers bit(s) (fonction non automatic ? signal affecté dans deux blocs ?)"
 			grep -A1 'multiple conflicting drivers' "$LOG_DIR/yosys.log" | head -8
-			FAIL=1
+			FAIL=1; Y_ST=fail
 		fi
 		grep -E '^Warning' "$LOG_DIR/yosys.log" | grep -v 'multiple conflicting drivers' | sort -u | head -10
 	else
@@ -149,7 +155,7 @@ if [ -n "$YOSYS" ]; then
 		echo "   -> ÉCHEC (log : $LOG_DIR/yosys.log)"
 		grep -q 'Latch inferred' "$LOG_DIR/yosys.log" \
 			|| echo "   (si Verilator passe : construction SV hors du profil SV-synth, ou Yosys apt 0.33 utilisé à la place de slang)"
-		FAIL=1
+		FAIL=1; Y_ST=fail
 	fi
 else
 	echo "   yosys absent, passe ignorée"
@@ -166,13 +172,22 @@ else
 	S_ARGS=(--project .)
 	[ "$STYLE" = force ] && S_ARGS+=(--force)
 	[ -n "$IP" ] && S_ARGS+=(--ip "$IP")
-	python3 "$(dirname "$0")/check_style.py" "${S_ARGS[@]}" "${SV_FILES[@]}" >"$LOG_DIR/style.log" 2>&1 || FAIL=1
+	S_ST=ok
+	python3 "$(dirname "$0")/check_style.py" "${S_ARGS[@]}" --json "$LOG_DIR/style.json" "${SV_FILES[@]}" >"$LOG_DIR/style.log" 2>&1 \
+		|| { FAIL=1; S_ST=fail; }
 	grep '^%Style' "$LOG_DIR/style.log" | head -40
 	grep -v '^%Style' "$LOG_DIR/style.log"
 	n=$(grep -c '^%Style' "$LOG_DIR/style.log")
 	[ "$n" -gt 40 ] && echo "   ($n écarts, liste complète : $LOG_DIR/style.log)"
 fi
 
+# --- rapport JSON (docs/json-reports.md) ---
+P_JSON=(); for p in "${PARAMS[@]+"${PARAMS[@]}"}"; do P_JSON+=(--param "$p"); done
+python3 "$(dirname "$0")/lint_report.py" --log-dir "$LOG_DIR" --top "$TOP" --fail "$FAIL" \
+	--status "verilator=$V_ST" --status "iverilog=$I_ST" --status "yosys=$Y_ST" --status "style=$S_ST" \
+	"${P_JSON[@]+"${P_JSON[@]}"}" --out "$LOG_DIR/lint.json" || echo "   (rapport JSON non écrit : voir ci-dessus)"
+
 echo
 [ $FAIL -eq 0 ] && echo "LINT : OK" || echo "LINT : ÉCHEC"
+echo "   rapport : $LOG_DIR/lint.json"
 exit $FAIL

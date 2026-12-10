@@ -8,6 +8,7 @@
 #   sw/gen/<ip>_regs_hw.h                            regmap/gen_c_hw.py + clang-format (style/clang-format, SF-CS-001)
 #   docs/gen/<ip>_regs.md                            PeakRDL markdown
 #   ipxact/<ip>_regs.xml                             PeakRDL ip-xact
+# Rapport JSON : build/regs/<ip>_regs.json (statut generated | ok | stale | error, docs/json-reports.md)
 set -euo pipefail
 
 SF_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -44,10 +45,26 @@ if [ -f sf-project.env ]; then
 	export SF_IP_ID
 fi
 OUT="."
-if [ $CHECK -eq 1 ]; then
-	OUT=$(mktemp -d)
-	trap 'rm -rf "$OUT"' EXIT
-fi
+[ $CHECK -eq 1 ] && OUT=$(mktemp -d)
+# Rapport JSON écrit en sortie, y compris sur erreur (statut error) ; dossier temporaire de --check supprimé
+R_STATUS=""; R_STALE=()
+finish() {
+	local rc=$?
+	[ -n "$R_STATUS" ] || R_STATUS=error
+	mkdir -p build/regs
+	python3 - "build/regs/$NAME.json" "$RDL" "$R_STATUS" "$([ $CHECK -eq 1 ] && echo check || echo generate)" \
+		"${SIGS:-}" "${R_STALE[@]+"${R_STALE[@]}"}" <<'PY' || true
+import json, sys
+out, rdl, status, mode, sigs, *stale = sys.argv[1:]
+name = out.rsplit("/", 1)[-1][:-5]
+files = [f"src/gen/{name}.sv", f"src/gen/{name}_pkg.sv", f"sw/gen/{name}_hw.h", f"docs/gen/{name}.md", f"ipxact/{name}.xml"]
+open(out, "w").write(json.dumps({"schema": "sf-tools/regs/1", "rdl": rdl, "mode": mode, "status": status,
+    "files": files, "stale": stale, "signal_resets": sigs.split(), }, ensure_ascii=False, indent=2) + "\n")
+PY
+	[ $CHECK -eq 1 ] && rm -rf "$OUT"
+	return $rc
+}
+trap finish EXIT
 mkdir -p "$OUT/src/gen" "$OUT/sw/gen" "$OUT/docs/gen" "$OUT/ipxact"
 
 # couche C d'abord : elle porte les contrôles (REG-5) — rien n'est écrit si la carte est incohérente
@@ -82,15 +99,17 @@ if [ $CHECK -eq 1 ]; then
 	for f in "${FILES[@]}"; do
 		if ! cmp -s "$OUT/$f" "$f"; then
 			echo "   périmé : $f"
-			STALE=1
+			STALE=1; R_STALE+=("$f")
 		fi
 	done
 	if [ $STALE -eq 1 ]; then
 		echo "REGS : fichiers générés périmés par rapport à $RDL — lancer make regs"
+		R_STATUS=stale
 		exit 1
 	fi
-	echo "REGS : à jour ($RDL)"
+	echo "REGS : à jour ($RDL)"; R_STATUS=ok
 else
 	printf '   %s\n' "${FILES[@]}"
 	echo "REGS : générés depuis $RDL (cpuif $CPUIF, adresse $ADDR_WIDTH bits, IP-XACT siliconforge:ip:$NAME:$VERSION)"
+	R_STATUS=generated
 fi

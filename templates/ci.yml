@@ -41,6 +41,21 @@ jobs:
       - name: Simulations
         run: make sim-all
 
+      - name: Résumé JSON des simulations
+        if: always()
+        run: make sim-report || true
+
+      - name: Rapports JSON (lint, registres, simulations)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            build/lint/**/*.json
+            build/regs/*.json
+            build/cocotb/sim_report.json
+          if-no-files-found: ignore
+
       - name: Journaux en cas d'échec
         if: failure()
         uses: actions/upload-artifact@v4
