@@ -1,5 +1,21 @@
 # Changelog — sf-tools
 
+## [0.16.0] — 2026-12-10
+### Added
+- `bin/wave_query.py` : questions sur une trace `.vcd` ou `.fst` (convertie à la volée par `fst2vcd`), réponse
+  JSON (schéma `sf-tools/wave/1`) : `info`, `signals`, `value`, `changes`, `sample` (valeurs vues par les bascules
+  à chaque front), `when` (instants où une expression sur les signaux est vraie) ; noms courts sans ambiguïté,
+  ports dupliqués par Verilator dans `$rootio` ignorés ; bibliothèque standard seule
+- `config/defaults.env` : `FST2VCD` (contrôlé par `check_tools.sh`)
+- Tests : `wave_query.py` sur une trace aux valeurs connues, en VCD et en FST ; l'exemple de la norme simulé sur
+  Icarus **et** Verilator avec traces, octet émis relu dans chaque trace (premier test de sf-tools qui exerce
+  cocotb sur Icarus)
+### Fixed
+- `templates/test_top.py` : la trace Verilator va dans le dossier de build (`--trace-file`), et non dans le
+  dossier du test ; `make wave` trouve aussi les traces `.vcd`
+### Changed
+- Feuille de route : régression de nuit en 0.17.0, couverture de code en 0.18.0
+
 ## [0.15.0] — 2026-12-10
 ### Added
 - Rapports JSON, écrits en plus de l'affichage habituel (format et emplacements : `docs/json-reports.md`) :
