@@ -1,0 +1,43 @@
+$date test sf-tools $end
+$version tests/wave/sample.vcd : valeurs connues, voir test_wave_query.py $end
+$timescale 1ps $end
+$scope module tb $end
+$var wire 1 ! clk_i $end
+$var wire 1 " rst_n_i $end
+$var wire 8 # data_i [7:0] $end
+$scope module u_dut $end
+$var wire 1 ! clk_i $end
+$var wire 1 $ busy_o $end
+$var reg 2 % state_r [1:0] $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+#0
+$dumpvars
+0!
+0"
+bxxxxxxxx #
+x$
+bxx %
+$end
+#5000
+1!
+#10000
+0!
+1"
+b1000001 #
+#15000
+1!
+1$
+b1 %
+#20000
+0!
+#25000
+1!
+b10 %
+#30000
+0!
+0$
+#35000
+1!
+b0 %

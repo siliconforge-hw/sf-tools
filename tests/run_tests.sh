@@ -136,5 +136,19 @@ python3 "$SF_ROOT/bin/sim_report.py" --build "$WORK/simfail" --out "$WORK/sim_ko
 jcheck "simulation en échec : test, configuration, graine et message relevés" "$WORK/sim_ko.json" \
 	'r["status"] == "fail" and r["failures"] == [{"run": "verilator_d0", "module": "tc_x", "name": "tc_ko", "seed": 42, "message": "AssertionError: reçu 0x41, attendu 0x42"}]'
 
+# --- wave_query.py : requêtes sur une trace aux valeurs connues, en VCD et en FST ---
+echo "== wave_query.py : formes d'onde"
+if "$COCOTB_VENV/bin/pytest" -q -p no:cacheprovider "$SF_ROOT/tests/wave/test_wave_query.py" >"$WORK/wave.log" 2>&1; then
+	ok "requêtes VCD et FST : $(grep -oE '[0-9]+ passed' "$WORK/wave.log")"
+else
+	tail -30 "$WORK/wave.log"; fail "wave_query.py"
+fi
+if SF_TEST_BUILD="$WORK/build" "$COCOTB_VENV/bin/pytest" -q -p no:cacheprovider \
+	"$SF_ROOT/tests/sim/test_uart_tx_example.py" >"$WORK/wave_sim.log" 2>&1; then
+	ok "exemple de la norme simulé sur Icarus ($(command -v iverilog)) et Verilator ; octet relu dans les deux traces"
+else
+	grep -E 'Error|error|assert|FAILED' "$WORK/wave_sim.log" | head -15; fail "simulation de l'exemple ou relecture des traces"
+fi
+
 echo
 [ $FAIL -eq 0 ] && echo "TESTS : tous OK" || { echo "TESTS : échec"; exit 1; }

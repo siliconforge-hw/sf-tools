@@ -16,6 +16,7 @@ echo "Simulation / lint"
 check iverilog   sh -c "$IVERILOG -V 2>&1 | head -1"
 check verilator  "$VERILATOR" --version
 check gtkwave    sh -c "command -v $GTKWAVE"
+check fst2vcd    sh -c "command -v $FST2VCD"
 check vsim       sh -c 'command -v vsim'
 echo "Synthèse"
 check yosys      "$YOSYS" -V

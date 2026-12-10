@@ -56,6 +56,7 @@ Un projet créé avant 0.13.0 a une copie complète de l'ancien modèle : elle c
 | Fichier | Rôle | Cible make |
 |---|---|---|
 | `bin/lint.sh` | lint 4 passes : Verilator `-Wall`, Icarus, Yosys + slang, norme SF-HDL-001 ; `-P PARAM=val` | `make lint` |
+| `bin/wave_query.py` | questions sur une trace `.vcd` / `.fst`, réponse JSON : signaux, valeur à un instant, transitions, échantillonnage aux fronts, instants où une condition est vraie | `make wave` (GTKWave) |
 | `bin/lint_report.py`, `bin/sim_report.py` | rapports JSON du lint et des simulations (format : `docs/json-reports.md`) | `make lint`, `make sim-report` |
 | `bin/lint_all.sh` | lint de chaque jeu de paramètres de `PARAM_SETS`, une ligne de résultat par jeu | `make lint-all` |
 | `make/sf.mk` | cibles génériques incluses par le `Makefile` des projets | — |

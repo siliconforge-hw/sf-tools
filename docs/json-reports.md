@@ -11,6 +11,7 @@ Chaque rapport porte un champ `schema` (`sf-tools/<outil>/<version>`). Une versi
 | `sf-tools/style/1` | `bin/check_style.py --json FICHIER` | `build/lint/style.json` quand il est lancé par `lint.sh` |
 | `sf-tools/regs/1` | `bin/gen_regs.sh` (`make regs`, `make regs-check`) | `build/regs/<ip>_regs.json` |
 | `sf-tools/sim/1` | `bin/sim_report.py` (`make sim-report`) | `build/cocotb/sim_report.json` |
+| `sf-tools/wave/1` | `bin/wave_query.py` (requête sur une trace `.vcd` / `.fst`) | sortie standard |
 
 La CI des projets (`templates/ci.yml`) les publie à chaque exécution dans l'artefact `reports`.
 
@@ -95,3 +96,31 @@ Un élément par jeu de paramètres de `PARAM_SETS`, dans l'ordre du fichier, av
 - `seed` : graine aléatoire de cocotb, pour rejouer un test à l'identique.
 - `failures[]` : les tests en échec de toutes les exécutions, avec leur message (tronqué à 2 000 caractères).
 - `sim_report.py` lit les résultats déjà écrits : `make sim-report` fonctionne aussi après une simulation en échec.
+
+## `sf-tools/wave/1`
+
+Réponse de `bin/wave_query.py FICHIER COMMANDE …` à une question sur une trace (`.vcd`, ou `.fst` converti à la volée par `fst2vcd`). Aide complète : `wave_query.py -h`.
+
+```json
+{"schema": "sf-tools/wave/1", "file": "build/cocotb/verilator/dump.vcd", "command": "sample", "status": "ok",
+ "clock": "uart_tx.clk_i", "edge": "rise", "sampled": "valeur juste avant le front (vue par les bascules)",
+ "truncated": false,
+ "rows": [{"cycle": 3, "t": 35000, "t_ns": 35.0,
+           "values": {"uart_tx.ready_o": {"bin": "1", "int": 1, "hex": "0x1"}}}]}
+```
+
+| Commande | Réponse |
+|---|---|
+| `info` | `timescale`, `end` / `end_ns`, `signals` (nombre), `scopes` |
+| `signals [--grep REGEX]` | `signals[]` : `name` (chemin complet, plage de bits comprise), `width`, `type` |
+| `value SIG… --at T` | `values` : par signal, valeur après les changements de l'instant T |
+| `changes SIG… [--from T] [--to T]` | `changes` : par signal, liste `{t, t_ns, bin, int, hex}` |
+| `sample SIG… --clock CLK [--edge rise\|fall]` | `rows[]` : `cycle` (numéro du front), `t`, `values` juste avant le front |
+| `when EXPR [--clock CLK]` | `hits[]` : instants où l'expression est vraie (à chaque front, sinon à chaque changement), avec les valeurs des signaux de l'expression |
+
+- Valeur : `bin` (chaîne de la trace, `x`/`z` compris, étendue à la largeur), `int` (`null` si un bit vaut `x` ou `z`), `hex`.
+- Temps : `t` en unités de la trace (`timescale` d'`info`), `t_ns` en nanosecondes. En entrée, avec unité (`1500ns`, `1.5us`) ou en unités de la trace.
+- Signaux : chemin complet, ou fin de nom sans ambiguïté ; les ports que Verilator duplique dans `$rootio` ne créent pas d'ambiguïté (le vrai nom l'emporte).
+- `--max N` (défaut 200) borne le nombre de lignes ; `truncated` le signale.
+- Erreur : `"status": "error"` et `error` (signal inconnu avec des noms proches, signal ambigu avec les candidats, expression refusée) ; code de sortie 1 (requête) ou 2 (fichier).
+

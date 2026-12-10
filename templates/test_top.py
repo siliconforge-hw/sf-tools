@@ -128,4 +128,6 @@ def test_runner():
         build_dir=build_dir,
         waves=bool(int(os.getenv("WAVES") or 0)),
         results_xml=str(build_dir / "results.xml"),     # lu par make sim-report (bin/sim_report.py)
+        # Verilator écrit sa trace dans le dossier courant par défaut : la placer dans le dossier de build
+        test_args=["--trace-file", str(build_dir / "dump.vcd")] if sim == "verilator" else [],
     )

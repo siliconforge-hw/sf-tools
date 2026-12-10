@@ -83,8 +83,8 @@ sim-all: ## Régression cocotb sur Icarus puis Verilator
 sim-report: ## Résumé JSON des simulations (build/cocotb/sim_report.json), même après un échec
 	python3 $(SF_TOOLS)/bin/sim_report.py --build $(BUILD_DIR)/cocotb
 
-wave: ## Ouvrir les formes d'onde — make wave [SIM=icarus]
-	$(GTKWAVE) $$(ls -t $(BUILD_DIR)/cocotb/$(SIM)/*.fst | head -1) &
+wave: ## Ouvrir les formes d'onde (après make sim WAVES=1) — make wave [SIM=icarus|verilator]
+	$(GTKWAVE) $$(ls -t $(BUILD_DIR)/cocotb/$(SIM)/*.fst $(BUILD_DIR)/cocotb/$(SIM)/*.vcd 2>/dev/null | head -1) &
 
 # ============================================================
 # FPGA — Arty Z7-20 (Vivado batch)
