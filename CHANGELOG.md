@@ -1,5 +1,21 @@
 # Changelog — sf-tools
 
+## [0.15.0] — 2026-12-10
+### Added
+- Rapports JSON, écrits en plus de l'affichage habituel (format et emplacements : `docs/json-reports.md`) :
+  `lint.sh` → `build/lint/lint.json` (statut de chaque passe, écarts avec outil, règle, fichier, ligne,
+  caractère bloquant ; messages d'une passe non applicable marqués `ignored` ; pilotes multiples Yosys
+  regroupés par signal) ; `lint_all.sh` → `build/lint/lint_all.json` (un rapport par jeu) ;
+  `check_style.py --json` ; `gen_regs.sh` → `build/regs/<ip>_regs.json` (`generated` / `ok` / `stale` /
+  `error`, fichiers périmés) ; `bin/sim_report.py` / `make sim-report` → `build/cocotb/sim_report.json`
+  (résultats cocotb de toutes les exécutions, graines, messages d'échec)
+- CI des projets (`templates/ci.yml`) : rapports JSON publiés à chaque exécution (artefact `reports`)
+### Fixed
+- `templates/test_top.py` : résultats cocotb écrits dans le dossier de build (`results_xml`), et non à côté
+  du fichier de test
+### Changed
+- Feuille de route : la régression de nuit passe en 0.16.0, la couverture de code en 0.17.0
+
 ## [0.14.1] — 2026-11-21
 ### Fixed
 - **SF-REG-001 v1.3**, REG-7 : `irq_o` est registrée (et non plus « peut être registrée »), en accord avec
