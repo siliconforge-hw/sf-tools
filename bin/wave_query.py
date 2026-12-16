@@ -11,6 +11,8 @@ Usage : wave_query.py FICHIER COMMANDE [options]
   when EXPR [--clock CLK [--edge E]] [--from T] [--to T]
                                           instants où EXPR est vraie : à chaque front de CLK, sinon à chaque changement
   Options communes : --max N (nombre de lignes de résultat, défaut 200).
+  --compact (sample, when) : tableau « columns » / « rows », une ligne de texte par front, valeur entière
+                             (ou chaîne binaire si un bit vaut x ou z).
 
 Signaux : nom complet (top.u_tx.busy_o) ou fin de nom sans ambiguïté (busy_o, u_tx.busy_o).
 Temps : avec unité (1500ns, 1.5us, 20ps) ou en unités du fichier (1500).
@@ -264,6 +266,29 @@ def cmd_sample(a):
             "truncated": n > a.max, "rows": rows}
 
 
+def compact(result):
+    """Réponse de sample / when en tableau : noms donnés une fois (columns), puis une liste par ligne (rows)."""
+    rows = result.pop("rows", None)
+    if rows is None:
+        rows = result.pop("hits")
+    names = list(rows[0]["values"]) if rows else []
+    lead = ["cycle", "t_ns"] if rows and "cycle" in rows[0] else ["t_ns"]
+    result["columns"] = lead + names
+    result["rows"] = [[r[k] for k in lead] + [v["int"] if v["int"] is not None else v["bin"] for v in r["values"].values()]
+                      for r in rows]
+    return result
+
+
+def dump(payload):
+    """JSON indenté ; les lignes d'un tableau compact tiennent chacune sur une ligne de texte."""
+    if "columns" not in payload:
+        return json.dumps(payload, ensure_ascii=False, indent=1)
+    rows = payload.pop("rows")
+    head = json.dumps(payload, ensure_ascii=False, indent=1)[:-2]
+    body = ",\n".join("  " + json.dumps(r, ensure_ascii=False) for r in rows)
+    return head + ',\n "rows": [' + ("\n" + body + "\n ]" if rows else "]") + "\n}"
+
+
 # Jetons d'une expression : nombres (0x41, 0b101, 12) avant les noms, pour ne pas lire « x41 » comme un signal
 RE_EXPR_TOKEN = re.compile(r"(?P<num>0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d+)?)"
                            r"|(?P<name>[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)*(?:\[\d+(?::\d+)?\])?)")
@@ -363,17 +388,20 @@ def main():
     p.add_argument("--to")
     for sp in sub.choices.values():
         sp.add_argument("--max", type=int, default=200)
+    for name in ("sample", "when"):
+        sub.choices[name].add_argument("--compact", action="store_true")
     a = ap.parse_args()
     try:
         result = {"info": cmd_info, "signals": cmd_signals, "value": cmd_value, "changes": cmd_changes,
                   "sample": cmd_sample, "when": cmd_when}[a.cmd](a)
+        if getattr(a, "compact", False):
+            result = compact(result)
         rc, payload = 0, {"status": "ok", **result}
     except QueryError as e:
         rc, payload = 1, {"status": "error", "error": str(e)}
     except (OSError, ValueError) as e:
         rc, payload = 2, {"status": "error", "error": str(e)}
-    print(json.dumps({"schema": "sf-tools/wave/1", "file": a.file, "command": a.cmd, **payload},
-                     ensure_ascii=False, indent=1))
+    print(dump({"schema": "sf-tools/wave/1", "file": a.file, "command": a.cmd, **payload}))
     return rc
 
 

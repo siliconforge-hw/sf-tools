@@ -89,3 +89,16 @@ def test_verilator_rootio_is_not_ambiguous(tmp_path):
     r = q(f, "changes", "tx_o")
     assert list(r["changes"]) == ["uart_tx.tx_o"]
     assert q(f, "value", "$rootio.tx_o", "--at", "0")["values"]["$rootio.tx_o"]["int"] == 1   # chemin complet admis
+
+
+def test_compact(trace):
+    r = q(trace, "sample", "busy_o", "state_r", "--clock", "clk_i", "--compact")
+    assert r["columns"] == ["cycle", "t_ns", "tb.u_dut.busy_o", "tb.u_dut.state_r[1:0]"]
+    assert r["rows"] == [[0, 5.0, "x", "xx"], [1, 15.0, "x", "xx"], [2, 25.0, 1, 1], [3, 35.0, 0, 2]]
+    w = q(trace, "when", "busy_o == 1", "--compact")
+    assert (w["count"], w["columns"], w["rows"]) == (1, ["t_ns", "tb.u_dut.busy_o"], [[15.0, 1]])
+    assert q(trace, "when", "state_r == 3", "--clock", "clk_i", "--compact")["rows"] == []
+    # une ligne de texte par front
+    out = subprocess.run([sys.executable, "-I", str(WQ), str(trace), "sample", "busy_o", "--clock", "clk_i", "--compact"],
+                         capture_output=True, text=True).stdout
+    assert '  [2, 25.0, 1],' in out.splitlines()

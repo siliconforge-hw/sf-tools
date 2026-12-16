@@ -122,5 +122,6 @@ Réponse de `bin/wave_query.py FICHIER COMMANDE …` à une question sur une tra
 - Temps : `t` en unités de la trace (`timescale` d'`info`), `t_ns` en nanosecondes. En entrée, avec unité (`1500ns`, `1.5us`) ou en unités de la trace.
 - Signaux : chemin complet, ou fin de nom sans ambiguïté ; les ports que Verilator duplique dans `$rootio` ne créent pas d'ambiguïté (le vrai nom l'emporte).
 - `--max N` (défaut 200) borne le nombre de lignes ; `truncated` le signale.
+- `--compact` (`sample`, `when`) : `columns` (`cycle` s'il y a une horloge, `t_ns`, puis les signaux) et `rows`, une liste par front, au lieu d'un objet par valeur. Valeur entière, ou chaîne binaire si un bit vaut `x` ou `z`. À préférer dès que la fenêtre dépasse quelques cycles.
 - Erreur : `"status": "error"` et `error` (signal inconnu avec des noms proches, signal ambigu avec les candidats, expression refusée) ; code de sortie 1 (requête) ou 2 (fichier).
 
