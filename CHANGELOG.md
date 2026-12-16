@@ -1,5 +1,10 @@
 # Changelog — sf-tools
 
+## [0.16.1] — 2026-12-16
+### Added
+- `wave_query.py --compact` (`sample`, `when`) : tableau `columns` / `rows`, une ligne de texte par front, au
+  lieu de trois formats par valeur (demandé après le premier essai de l'agent `debogueur`)
+
 ## [0.16.0] — 2026-12-10
 ### Added
 - `bin/wave_query.py` : questions sur une trace `.vcd` ou `.fst` (convertie à la volée par `fst2vcd`), réponse
