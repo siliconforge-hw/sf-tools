@@ -1,5 +1,24 @@
 # Changelog — sf-tools
 
+## [0.17.0] — 2026-12-19
+### Changed
+- **SF-HDL-001 v1.6**, HDL-5.7 : plus de `` `default_nettype `` dans `src/`. Avec `none`, un port `input logic`
+  n'a plus de type de net (illégal en SystemVerilog) : Vivado 2024.2 refusait tout le RTL conforme à la norme
+  (« [Synth 8-6735] net type must be explicitly specified »), alors que Verilator, Icarus et slang l'acceptaient.
+  `check_style.py` signale la directive ; **un projet qui passe à cette version doit la retirer de ses fichiers**
+- `lint.sh` : `IMPLICIT` de Verilator (net implicite : connexion d'instance ou cible d'`assign` mal nommée)
+  bloquant, en remplacement de la protection qu'apportait `default_nettype none`
+- `templates/module.sv`, exemple de la norme et fichiers de test sans la directive
+- Flow de carte (`run.tcl` du modèle) : rapports et bitstream dans `build/fpga/board/`, et non dans `synth/`
+### Added
+- `make fpga-ooc` (`bin/fpga_ooc.sh`, `fpga/ooc.tcl`, `bin/fpga_report.py`) : implémentation Vivado hors contexte
+  du top (synthèse `out_of_context`, placement, routage) à la période `FPGA_CLK_PERIOD_NS` de `sf-project.env`,
+  pour un jeu de `PARAM_SETS` ; horloge créée sur chaque `clk_i` / `clk_<dom>_i`, contraintes de l'IP dans
+  `synth/fpga/ooc.xdc` ; rapport JSON `build/fpga/ooc/<jeu>/fpga.json` (schéma `sf-tools/fpga/1` : WNS, WHS,
+  chemin critique, Fmax estimée, `check_timing`, ressources, messages)
+- Tests : net implicite bloquant ; si Vivado est installé (pas dans la CI), l'exemple de la norme routé à
+  100 MHz par `fpga_ooc.sh`
+
 ## [0.16.1] — 2026-12-16
 ### Added
 - `wave_query.py --compact` (`sample`, `when`) : tableau `columns` / `rows`, une ligne de texte par front, au
