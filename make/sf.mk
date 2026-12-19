@@ -89,14 +89,19 @@ wave: ## Ouvrir les formes d'onde (après make sim WAVES=1) — make wave [SIM=i
 # ============================================================
 # FPGA — Arty Z7-20 (Vivado batch)
 # ============================================================
-.PHONY: fpga
+.PHONY: fpga fpga-ooc
 
-fpga: ## Synthèse + implémentation + bitstream (Vivado batch)
+FPGA_SET ?= default
+
+fpga-ooc: ## Implémentation hors contexte du top (timing, ressources) — make fpga-ooc [FPGA_SET=jeu]
+	bash $(SF_TOOLS)/bin/fpga_ooc.sh --set $(FPGA_SET)
+
+fpga: ## Carte : synthèse + implémentation + bitstream (Vivado batch, top relié aux broches)
 	@mkdir -p $(BUILD_DIR)/vivado
 	cd $(BUILD_DIR)/vivado && bash -c 'source $(VITIS_SETTINGS) >/dev/null && \
 		$(VIVADO) -mode batch -source $(CURDIR)/$(FPGA_DIR)/run.tcl \
 		-tclargs $(PROJECT) $(TOP_MODULE) $(CURDIR)'
-	@echo "[FPGA] Bitstream : $(FPGA_DIR)/bitstream/$(TOP_MODULE).bit"
+	@echo "[FPGA] Bitstream : $(BUILD_DIR)/fpga/board/$(TOP_MODULE).bit"
 
 # ============================================================
 # ASIC — LibreLane sky130

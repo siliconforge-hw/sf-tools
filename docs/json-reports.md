@@ -11,6 +11,7 @@ Chaque rapport porte un champ `schema` (`sf-tools/<outil>/<version>`). Une versi
 | `sf-tools/style/1` | `bin/check_style.py --json FICHIER` | `build/lint/style.json` quand il est lancé par `lint.sh` |
 | `sf-tools/regs/1` | `bin/gen_regs.sh` (`make regs`, `make regs-check`) | `build/regs/<ip>_regs.json` |
 | `sf-tools/sim/1` | `bin/sim_report.py` (`make sim-report`) | `build/cocotb/sim_report.json` |
+| `sf-tools/fpga/1` | `bin/fpga_ooc.sh` (`make fpga-ooc`) | `build/fpga/ooc/<jeu>/fpga.json` |
 | `sf-tools/wave/1` | `bin/wave_query.py` (requête sur une trace `.vcd` / `.fst`) | sortie standard |
 
 La CI des projets (`templates/ci.yml`) les publie à chaque exécution dans l'artefact `reports`.
@@ -96,6 +97,28 @@ Un élément par jeu de paramètres de `PARAM_SETS`, dans l'ordre du fichier, av
 - `seed` : graine aléatoire de cocotb, pour rejouer un test à l'identique.
 - `failures[]` : les tests en échec de toutes les exécutions, avec leur message (tronqué à 2 000 caractères).
 - `sim_report.py` lit les résultats déjà écrits : `make sim-report` fonctionne aussi après une simulation en échec.
+
+## `sf-tools/fpga/1`
+
+Implémentation hors contexte du top dans le FPGA visé (Vivado : synthèse `-mode out_of_context`, placement, routage), à la période de `FPGA_CLK_PERIOD_NS` (ou `--period`), pour un jeu de `PARAM_SETS` (`FPGA_SET`, défaut `default`).
+
+```json
+{"schema": "sf-tools/fpga/1", "flow": "ooc", "status": "ok", "top": "uart_top", "part": "xc7z020clg400-1",
+ "param_set": "default", "params": {}, "period_ns": 10.0, "clocks": 1, "xdc": null,
+ "timing": {"wns_ns": 0.531, "tns_ns": 0.0, "failing_endpoints": 0, "whs_ns": 0.017, "hold_failing_endpoints": 0,
+            "fmax_mhz_estimate": 105.61,
+            "critical_path": {"from": "u_regs/field_storage_reg[BAUD][DIV][value][11]/C", "to": "u_tx_fifo/empty_r_reg/D",
+                              "logic_levels": 13, "data_delay_ns": 9.325}},
+ "check_timing": {"no_input_delay": 57, "no_output_delay": 37},
+ "utilization": {"lut": {"used": 392, "available": 53200, "percent": 0.74}, "ff": {"used": 328, "available": 106400, "percent": 0.31}},
+ "messages": {"critical_warning": 0, "warning": 78, "error": 0}, "critical_messages": [],
+ "duration_s": 92, "reports": {"timing": "build/fpga/ooc/default/timing_summary.rpt"}}
+```
+
+- `status` : `ok` (routé, marges de setup `wns_ns` et de hold `whs_ns` positives ou nulles), `fail` (marge négative), `unconstrained` (aucun chemin contraint : pas de port `clk_i` / `clk_<dom>_i`), `error` (synthèse ou Vivado en échec : `error`, `critical_messages`, `reports.log`).
+- `fmax_mhz_estimate` : `1000 / (période − WNS)`, une estimation pour un seul domaine d'horloge.
+- `check_timing` : contrôles non nuls de `check_timing` (`no_input_delay`, `no_output_delay`, `no_clock`, `unconstrained_internal_endpoints`…). Les délais d'entrée et de sortie, les chemins asynchrones et `ASYNC_REG` se déclarent dans `synth/fpga/ooc.xdc` ; l'horloge est créée par le flow.
+- `utilization` : `lut`, `lut_logic`, `lut_memory`, `ff`, `mux_f7`, `mux_f8`, `bram`, `dsp`, `iob`, `bufg` (utilisés, disponibles, pourcentage).
 
 ## `sf-tools/wave/1`
 

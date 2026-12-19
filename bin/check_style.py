@@ -210,12 +210,12 @@ class Checker:
             self.report("HDL-5.5", end - 1, "ligne vide attendue avant endmodule")
 
     def check_nettype(self, start, end):
-        before = [strip_comment(l).strip() for l in self.lines[:start - 1]]
-        after = [strip_comment(l).strip() for l in self.lines[end:]]
-        if "`default_nettype none" not in before:
-            self.report("HDL-5.7", start, "`default_nettype none attendu avant module")
-        if "`default_nettype wire" not in after:
-            self.report("HDL-5.7", end, "`default_nettype wire attendu après endmodule")
+        """HDL-5.7 : aucune directive `default_nettype (avec none, les ports input logic sont illégaux)."""
+        for i, l in enumerate(self.lines, 1):
+            if re.match(r"^\s*`default_nettype\b", strip_comment(l)):
+                self.report("HDL-5.7", i, "`default_nettype interdit : avec none, un port input logic est illégal "
+                                          "(Vivado le refuse) ; les nets implicites sont détectés par le lint")
+                break
 
     def check_params_and_ports(self, start, hdr_end):
         ports, params = [], []

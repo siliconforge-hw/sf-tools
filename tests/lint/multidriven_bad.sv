@@ -6,8 +6,6 @@
 // Référence   : SF-HDL-001 §7
 // ============================================================
 
-`default_nettype none
-
 module multidriven_bad (
 	input	logic			clk_i,
 	input	logic			rst_n_i,
@@ -43,5 +41,3 @@ module multidriven_bad (
 	assign cnt_o = cnt_r;
 
 endmodule : multidriven_bad
-
-`default_nettype wire

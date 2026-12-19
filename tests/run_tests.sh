@@ -69,6 +69,16 @@ fi
 jcheck "lint en échec : MULTIDRIVEN Verilator localisé et bloquant, Yosys regroupé par signal" build/lint/lint.json \
 	'r["status"] == "fail" and any(i["tool"] == "verilator" and i["rule"] == "MULTIDRIVEN" and i["blocking"] and i["file"].endswith("multidriven_bad.sv") and isinstance(i["line"], int) for i in r["issues"]) and [i["message"] for i in r["issues"] if i["tool"] == "yosys" and i["rule"] == "MULTIDRIVEN"] == ["pilotes multiples sur multidriven_bad.cnt_r [0..3]"]'
 
+# contre-exemple : net implicite (cible d'assign mal nommée) → le lint doit échouer (HDL-5.7)
+cp "$SF_ROOT/tests/lint/implicit_bad.sv" "$WORK/p/src/"
+if LINT_LOG_DIR=build/lint_implicit bash "$SF_ROOT/bin/lint.sh" -t implicit_bad --style src/implicit_bad.sv >"$WORK/lint_implicit.log" 2>&1; then
+	fail "net implicite non détecté"
+else
+	grep -q '^%Warning-IMPLICIT' build/lint_implicit/verilator.log && ok "net implicite bloquant (IMPLICIT)" || { cat "$WORK/lint_implicit.log"; fail "échec du contre-exemple IMPLICIT pour une autre raison"; }
+fi
+jcheck "net implicite : écart IMPLICIT bloquant dans le rapport" build/lint_implicit/lint.json \
+	'any(i["rule"] == "IMPLICIT" and i["blocking"] for i in r["issues"])'
+
 # --- sim/sf_cocotb.py : axil_bus sur des ports suffixés (HDL-3.4), simulation Verilator ---
 echo "== sf_cocotb.axil_bus : simulation (Verilator)"
 source "$SF_ROOT/bin/sf_env.sh"   # COCOTB_VENV
@@ -148,6 +158,18 @@ if SF_TEST_BUILD="$WORK/build" "$COCOTB_VENV/bin/pytest" -q -p no:cacheprovider 
 	ok "exemple de la norme simulé sur Icarus ($(command -v iverilog)) et Verilator ; octet relu dans les deux traces"
 else
 	grep -E 'Error|error|assert|FAILED' "$WORK/wave_sim.log" | head -15; fail "simulation de l'exemple ou relecture des traces"
+fi
+
+# --- Vivado (si installé, donc pas dans la CI) : l'exemple de la norme passe le flow FPGA hors contexte ---
+echo "== fpga_ooc.sh : Vivado"
+if [ -f "${VITIS_SETTINGS:-}" ]; then
+	mkdir -p "$WORK/v/src"; cp "$SF_ROOT/tests/style/good/uart_tx.sv" "$WORK/v/src/"; cd "$WORK/v"
+	printf 'PROJECT=uart_tx\nTOP_MODULE=uart_tx\nIP_PREFIX=uart\nHDL_STANDARD=SF-HDL-001\nFPGA_CLK_PERIOD_NS=10.0\n' >sf-project.env
+	if bash "$SF_ROOT/bin/fpga_ooc.sh" >"$WORK/ooc.log" 2>&1; then ok "exemple de la norme routé à 100 MHz par Vivado ($(grep -oE 'WNS [^,]+' "$WORK/ooc.log"))"; else tail -5 "$WORK/ooc.log"; fail "flow FPGA hors contexte sur l'exemple de la norme"; fi
+	jcheck "rapport FPGA : routé, timing respecté, une horloge, ressources relevées" build/fpga/ooc/default/fpga.json \
+		'r["schema"] == "sf-tools/fpga/1" and r["status"] == "ok" and r["clocks"] == 1 and r["utilization"]["lut"]["used"] > 0 and r["timing"]["wns_ns"] >= 0'
+else
+	echo "   (Vivado absent : passe ignorée)"
 fi
 
 echo

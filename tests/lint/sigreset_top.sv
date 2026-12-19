@@ -6,8 +6,6 @@
 // Référence   : SF-REG-001 §7 (reset porté par un signal)
 // ============================================================
 
-`default_nettype none
-
 module sigreset_top #(
 	parameter	logic	[7:0]	DIV_RESET	= 8'd5
 ) (
@@ -82,5 +80,3 @@ module sigreset_top #(
 	assign en_o		= hwif_out.DIVR.EN.value;
 
 endmodule : sigreset_top
-
-`default_nettype wire

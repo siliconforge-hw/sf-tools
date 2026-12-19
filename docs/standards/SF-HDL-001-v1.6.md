@@ -1,9 +1,9 @@
-# SF-HDL-001-v1.5 — Norme de codage RTL (SystemVerilog)
+# SF-HDL-001-v1.6 — Norme de codage RTL (SystemVerilog)
 
 | Champ      | Valeur                                            |
 |------------|---------------------------------------------------|
 | Auteur     | Gaël BOYA                                         |
-| Date       | 2026-11-19                                        |
+| Date       | 2026-12-19                                        |
 | Statut     | APPLICABLE                                        |
 | Portée     | Projets siliconforge qui la déclarent dans `sf-project.env` (`HDL_STANDARD=SF-HDL-001`), profil SV-synth (HDL-7.5) |
 | Références | SF-CS-001 (norme C), outils `sf-tools` (contrôle automatique, §11) |
@@ -92,7 +92,7 @@ donne à l'affichage :
 |---|---|
 | HDL-5.5 | Tout le corps est indenté d'**une tabulation** par rapport à `module` ; une ligne vide après `);` et avant `endmodule`. |
 | HDL-5.6 | Fin de module : `endmodule : <nom_du_module>` (idem `endpackage : <nom>`, `endinterface : <nom>`). |
-| HDL-5.7 | `` `default_nettype none `` avant `module`, `` `default_nettype wire `` après `endmodule`. |
+| HDL-5.7 | **Aucune directive `` `default_nettype ``** dans `src/`. Avec `` `default_nettype none ``, un port `input logic` n'a plus de type de net : c'est illégal en SystemVerilog (un port d'entrée déclaré par son seul type de données est un net du type par défaut), et Vivado le refuse, comme les outils commerciaux stricts. Les nets implicites (connexion d'instance ou cible d'`assign` mal nommée) sont détectés par le lint : `IMPLICIT` de Verilator est bloquant. |
 | HDL-5.8 | Même principe d'alignement pour les **déclarations de signaux internes** (type → largeur → nom), les paramètres (`parameter` → type → nom → `= valeur`) et les commentaires de fin de ligne d'un même bloc. Dans un bloc d'affectations, les `<=` / `=` sont alignés de la même façon. `begin` sur la même ligne que `if`/`else`/`always_ff`. |
 | HDL-5.9 | Une instruction par ligne (exception : `case` dont chaque branche tient sur une ligne). |
 
@@ -233,8 +233,6 @@ Squelette (exemple complet : §9) :
 // Description : Émetteur série 8N1, LSB en premier, débit = f(clk_i) / CLK_DIV
 // Référence   : IP002-DS-v1.0 §4.2
 // ============================================================
-
-`default_nettype none
 
 module uart_tx #(
 	parameter	int	unsigned	CLK_DIV	= 16	// cycles d'horloge par bit (>= 2)
@@ -396,8 +394,6 @@ module uart_tx #(
 	assign tx_o		= tx_r;
 
 endmodule : uart_tx
-
-`default_nettype wire
 ```
 
 Exemple vérifié : lint 4 passes sans écart ni warning (norme comprise), deux trames 8N1 consécutives validées en cocotb sur Icarus et Verilator (durée et valeur de chaque bit, `ready_o`). Il est aussi le cas de référence des tests de sf-tools (`tests/style/good/uart_tx.sv`, identique à ce bloc).
@@ -408,6 +404,8 @@ Le modèle vierge correspondant est `templates/module.sv` de sf-tools.
 Vérifiée le 2026-10-19 : `endmodule : <nom>`, ports alignés par tabulations et suffixes `_i`/`_o` : acceptés par Verilator 5.052 (`-Wall`), Icarus 12 et 14-dev (`-g2012`), Yosys 0.70 + slang. Non valide en Verilog-2005 : ces règles supposent le profil SV-synth.
 
 HDL-7.1 (vérifiée le 2026-10-21) : fonction statique appelée depuis deux `always_ff` → aucun message de Verilator 5.052 `-Wall` ni d'Icarus 12 ; `Warning: multiple conflicting drivers` avec Yosys 0.70 + slang. Version `automatic` : propre sur les trois outils.
+
+HDL-5.7 (vérifiée le 2026-12-19) : `` `default_nettype none `` suivi de ports `input logic` est refusé par Vivado 2024.2 (« [Synth 8-6735] net type must be explicitly specified for 'clk_i' when default_nettype is none ») ; Verilator 5.053, Icarus 12 et 14-dev et Yosys + slang l'acceptaient par tolérance. Sans la directive, le même code est accepté par les cinq outils. Une directive placée après la liste des ports est refusée par Icarus et slang (interdite dans un module). Net implicite sans la directive : Verilator `-Wall` le signale (`IMPLICIT`), slang et Vivado non.
 
 HDL-7.8 (vérifiée le 2026-11-19) : `begin : p_<nom>` … `end : p_<nom>` sur `always_ff` et `always_comb` accepté par Verilator 5.053, Icarus 12 et 14-dev, Yosys 0.70 avec et sans slang.
 
@@ -437,3 +435,4 @@ Le script `bin/check_style.py` de sf-tools vérifie les règles suivantes sur le
 | 1.3 | 2026-10-22 | Norme autonome, publiée avec sf-tools : profil SV-synth défini dans HDL-7.5 ; activation par `sf-project.env` ; §10 à jour (`bin/check_style.py` de sf-tools) |
 | 1.4 | 2026-10-28 | Catégories de projets : HDL-2.1 / 2.2 parlent du préfixe du **projet** (IP, système, démonstrateur, expérience) ; en-tête de fichier : champ `Projet` (`IP` toujours accepté) |
 | 1.5 | 2026-11-19 | (sf-tools 0.14.1 : HDL-7.10 précise le cas où l'état suivant n'est pas accessible, cohérent avec SF-REG-001 v1.3 REG-7 ; titre de la §10 sans date.) §8 Machines à états (HDL-8.1 à 8.6 : Moore par défaut, trois process `p_<nom>_fsm_next` / `_reg` / `_out`, une branche par état, toutes les transitions et toutes les sorties dans chaque état, sorties registrées sans cycle de retard) ; HDL-7.7 `case` : `default` et `endcase // case (<expr>)` ; HDL-7.8 process étiquetés `p_` (étiquette répétée en fin de bloc) ; HDL-7.9 `if` toujours suivi d'un `else` dans `always_comb`, plus de valeurs par défaut en tête ; HDL-7.10 sorties de module registrées ; HDL-7.4 : description complète du reset dans la DS ; HDL-7.2 / 7.3 alignées ; exemple complet réécrit (§9) ; §9 à §12 renumérotées |
+| 1.6 | 2026-12-19 | HDL-5.7 : plus de `` `default_nettype `` (avec `none`, les ports `input logic` sont illégaux et Vivado les refuse) ; nets implicites détectés par le lint (`IMPLICIT` bloquant) ; exemple complet (§9) et modèle sans la directive |

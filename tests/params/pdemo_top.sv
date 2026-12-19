@@ -6,8 +6,6 @@
 // Référence   : SF-HDL-001 §7
 // ============================================================
 
-`default_nettype none
-
 module pdemo_top #(
 	parameter	int	unsigned	DEPTH_LOG2	= 2,
 	parameter	int	unsigned	WIDTH		= 8
@@ -54,5 +52,3 @@ module pdemo_top #(
 	assign data_o = pipe_r[DEPTH-1];
 
 endmodule : pdemo_top
-
-`default_nettype wire

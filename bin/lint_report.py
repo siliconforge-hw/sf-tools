@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 SF_ROOT = Path(__file__).resolve().parents[1]
-V_BLOCKING = {"LATCH", "UNOPTFLAT", "MULTIDRIVEN", "USERERROR", "USERFATAL"}
+V_BLOCKING = {"LATCH", "UNOPTFLAT", "MULTIDRIVEN", "USERERROR", "USERFATAL", "IMPLICIT"}
 RE_VERILATOR = re.compile(r"^%(Error|Warning)(?:-([A-Z0-9_]+))?:\s*(?:([^:\s]+):(\d+):(?:(\d+):)?)?\s*(.*)$")
 RE_ICARUS = re.compile(r"^(?:ERROR:\s*)?([^:\s]+):(\d+):\s*(?:(error|warning|sorry):\s*)?(.*)$")
 RE_YOSYS_LOC = re.compile(r"^([^:\s]+\.s?v):(\d+):\s*(ERROR|Warning):\s*(.*)$")

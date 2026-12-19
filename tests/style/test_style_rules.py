@@ -78,6 +78,7 @@ CASES = {
                             ["HDL-7.9", "HDL-8.5"]),
     "sortie_de_mealy": ([("\t\t\tS_IDLE: begin\n\t\t\t\tready_next\t= 1'b1;", "\t\t\tS_IDLE: begin\n\t\t\t\tready_next\t= !valid_i;")],
                         ["HDL-8.1"]),
+    "directive_default_nettype": ([("module uart_tx #(", "`default_nettype none\n\nmodule uart_tx #(")], ["HDL-5.7"]),
     "sortie_de_mealy_avec_derogation": ([(
         "\t\t\tS_IDLE: begin\n\t\t\t\tready_next\t= 1'b1;",
         "\t\t\tS_IDLE: begin\n\t\t\t\tready_next\t= !valid_i;")], []),
@@ -101,8 +102,6 @@ IRQ_TOP = """// ============================================================
 // Description : interruption de niveau d'un top (SF-REG-001 REG-7)
 // Référence   : IP002-DS-v1.0 §5
 // ============================================================
-
-`default_nettype none
 
 module uart_irq_top (
 	input	logic			clk_i,
@@ -139,8 +138,6 @@ module uart_irq_top (
 	assign irq_o	= IRQ;
 
 endmodule : uart_irq_top
-
-`default_nettype wire
 """
 
 

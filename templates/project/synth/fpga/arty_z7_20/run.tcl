@@ -10,10 +10,12 @@ set top_module   [lindex $argv 1]
 set proj_root    [lindex $argv 2]
 
 set part         "xc7z020clg400-1"
-set out_dir      "$proj_root/synth/fpga/arty_z7_20"
-set bit_dir      "$out_dir/bitstream"
+set brd_dir      "$proj_root/synth/fpga/arty_z7_20"
+set out_dir      "$proj_root/build/fpga/board"          ;# rapports et bitstream : artefacts, dans build/
+set bit_dir      "$out_dir"
 set src_dir      "$proj_root/src"
-set xdc_file     "$out_dir/constraints/top.xdc"
+set xdc_file     "$brd_dir/constraints/top.xdc"
+file mkdir $out_dir
 
 puts "============================================================"
 puts " Projet   : $project_name"

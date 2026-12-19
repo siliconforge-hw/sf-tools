@@ -5,8 +5,6 @@
 // Référence   : IP002-DS-v1.0 §4.2
 // ============================================================
 
-`default_nettype none
-
 module uart_tx #(
 	parameter	int	unsigned	CLK_DIV	= 16	// cycles d'horloge par bit (>= 2)
 ) (
@@ -167,5 +165,3 @@ module uart_tx #(
 	assign tx_o		= tx_r;
 
 endmodule : uart_tx
-
-`default_nettype wire

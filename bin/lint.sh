@@ -86,10 +86,11 @@ if command -v "$VERILATOR" >/dev/null; then
 	echo "   -> $nerr erreur(s), $nwarn warning(s)  (log : $LOG_DIR/verilator.log)"
 	# -Wall rend les warnings fatals : on n'échoue que sur les vraies erreurs
 	[ "$nerr" -gt 0 ] && FAIL=1
-	# warnings bloquants : latch, boucle combinatoire, multi-driver, $error / $fatal d'élaboration du RTL
+	# warnings bloquants : latch, boucle combinatoire, multi-driver, $error / $fatal d'élaboration du RTL,
+	# net implicite (connexion ou cible d'assign mal nommée, SF-HDL-001 HDL-5.7)
 	# (Verilator les classe en warnings USERERROR / USERFATAL ; Icarus et Yosys échouent)
-	if grep -qE '^%Warning-(LATCH|UNOPTFLAT|MULTIDRIVEN|USERERROR|USERFATAL)' "$LOG_DIR/verilator.log"; then
-		echo "   -> warning bloquant (LATCH/UNOPTFLAT/MULTIDRIVEN/USERERROR/USERFATAL)"
+	if grep -qE '^%Warning-(LATCH|UNOPTFLAT|MULTIDRIVEN|USERERROR|USERFATAL|IMPLICIT)' "$LOG_DIR/verilator.log"; then
+		echo "   -> warning bloquant (LATCH/UNOPTFLAT/MULTIDRIVEN/USERERROR/USERFATAL/IMPLICIT)"
 		FAIL=1
 	fi
 	[ $rc -ne 0 ] && [ "$nerr" -eq 0 ] && [ "$nwarn" -eq 0 ] && FAIL=1

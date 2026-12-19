@@ -5,8 +5,6 @@
 // Référence   : <IPxxx>-DS-v1.0 §<x>
 // ============================================================
 
-`default_nettype none
-
 module <ip>_<role> #(
 	parameter	int	unsigned	DATA_W	= 8		// <description>
 ) (
@@ -47,5 +45,3 @@ module <ip>_<role> #(
 	assign data_o	= data_r;
 
 endmodule : <ip>_<role>
-
-`default_nettype wire
